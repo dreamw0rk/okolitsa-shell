@@ -10,13 +10,29 @@
 
 ![Меню приложений с избранным](docs/grid.png)
 
+## Через каталог Niti · 6.1.0
+
+Откройте **Настройки → Расширения → Добавить плагин по ссылке** и вставьте адрес источника
+
+```text
+https://altlinux.space/mindw0rk/okolitsa-shell
+```
+
+Нажмите «Добавить», затем «Установить» у «Околицы». Проверьте издателя `mindw0rk` и отпечаток [открытого ключа](packaging/niti/okolitsa-shell.pub).
+
+```text
+SHA256:8c1e9da940fd0b74832d51766ee22bce2c3d379128b771a1d310625c1a541150
+```
+
+На панели появится кнопка с тремя ползунками. Командное меню доступно сразу. Оформление подключается в окне виджета отдельным действием. Для полного удаления сначала уберите оформление в этом окне, затем отключите и удалите сам виджет в Niti. [Подробная инструкция](packaging/niti/README.md) · [Подписанный релиз](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.1.0)
+
 ## Совместимость
 
 Целевая система — ALT Atomic Niri с NitiVala [7d88b11](https://altlinux.space/plafonlinux/NitiVala/commit/7d88b11838948a76037fc4aabbcf9ad3a26b1150), NiriSettings [b391763](https://altlinux.space/atomicniri/NiriSettings/commit/b3917638022d691cd888fff4967146367286573f) и пакетами ALT Sisyphus от 26.12.2026. Нужны NitiPluginReg, libniti-widget-1.0.so.0, libpeas 2, GTK 4, gtk4-layer-shell 1.3.0, Dart Sass, Python 3, PyGObject и systemd пользователя. Для кириллицы и подписей клавиш подойдут системные шрифты ALT, например fonts-ttf-adwaita и fonts-ttf-fira-code.
 
 Панель Niti должна хотя бы раз запуститься и создать стили. Плагин добавляет библиотеки только для служб текущего пользователя. Перед переходом на несовместимую версию Niti отключите «Меню приложений» или пересоберите библиотеки под новую версию.
 
-## Установка · 6.0.1
+## Ручная установка · 6.0.1
 
 [Intel и AMD · x86_64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-x86_64.tar.gz) · [ARM64 · aarch64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-aarch64.tar.gz) · [SHA256SUMS](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/SHA256SUMS)
 
