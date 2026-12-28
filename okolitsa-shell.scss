@@ -1,0 +1,1031 @@
+// Околица. User style module for Niti. No generated color values are kept here.
+@use "../colors" as c;
+@use "sass:color";
+@use "sass:math";
+
+$corner: 6px;
+$edge: rgba(c.$on_surface, .14);
+$line: rgba(c.$on_surface, .10);
+$hover: rgba(c.$on_surface, .065);
+$selected: rgba(c.$primary, .14);
+// Preserve the palette. Shift a small text role toward the foreground only
+// when needed against the actual base, raised or selected surface.
+@function linear-channel($value) {
+  $v: math.div($value, 255);
+  @if $v <= .04045 { @return math.div($v, 12.92); }
+  @return math.pow(math.div($v + .055, 1.055), 2.4);
+}
+@function luminance($value) {
+  $r: linear-channel(color.channel($value, "red", $space: rgb));
+  $g: linear-channel(color.channel($value, "green", $space: rgb));
+  $b: linear-channel(color.channel($value, "blue", $space: rgb));
+  @return .2126 * $r + .7152 * $g + .0722 * $b;
+}
+@function contrast-ratio($fg, $bg) {
+  $a: luminance($fg);
+  $b: luminance($bg);
+  @return math.div(math.max($a, $b) + .05, math.min($a, $b) + .05);
+}
+@function readable($tone) {
+  $selected-bg: color.mix(c.$primary, c.$surface, 14%);
+  $raised-bg: color.mix(c.$on_surface, c.$surface, 7%);
+  @for $step from 0 through 10 {
+    $v: color.mix(c.$on_surface, $tone, $step * 10%);
+    @if contrast-ratio($v, c.$surface) >= 4.55 and contrast-ratio($v, $selected-bg) >= 4.55 and contrast-ratio($v, $raised-bg) >= 4.55 { @return $v; }
+  }
+  @return c.$on_surface;
+}
+$quiet: readable(color.mix(c.$on_surface, c.$surface, 72%));
+$mono: "FiraCode Nerd Font Mono", "Fira Code", monospace;
+$sans: "Inter", "Adwaita Sans", sans-serif;
+
+@mixin ring {
+  &:focus-visible { outline: 2px solid $ink; outline-offset: -2px; }
+}
+
+// The panel stays 32 logical pixels high. Inset rules don't change its exclusive zone.
+@mixin panel {
+  .bar.panel-solid.bar-background {
+    background: c.$bar;
+    color: c.$on_bar;
+    box-shadow: inset 0 -1px rgba(c.$on_bar, .09);
+    .left-widgets { padding-left: 6px; }
+    .right-widgets { padding-right: 6px; }
+  }
+  .bar {
+    .bar-widget, .clock, .keyboard-layout, .imageinfo-btn, .tray-item,
+    .tasks .task-window, .tasks .workspace-pill, .system-info-tray-container {
+      border-radius: $corner;
+      transition: background-color 110ms ease-out;
+    }
+    .bar-widget:hover:not(.tasks):not(.workspaces) { background: rgba(c.$on_bar, .075); color: c.$on_bar; }
+    .bar-widget.popover-open:not(.tasks):not(.workspaces) {
+      background: $selected;
+      color: c.$on_bar;
+    }
+    .bar-widget:focus-visible { outline: 1px solid c.$primary; outline-offset: -1px; }
+    .workspaces:not(.dots):not(.windows) {
+      padding: 0 5px 0 0;
+      .workspace {
+        font-family: $mono;
+        font-size: 10.5pt;
+        font-weight: 400;
+        min-width: 26px;
+        min-height: 24px;
+        margin: 0 1px;
+        padding: 0;
+        border-radius: $corner;
+        color: c.$on_bar;
+        transition: background-color 110ms ease-out;
+        &:hover { background: rgba(c.$on_bar, .08); }
+        &.active {
+          padding: 0;
+          background: c.$primary;
+          color: c.$on_primary;
+          font-weight: 500;
+        }
+      }
+    }
+    .tasks {
+      border-radius: 0;
+      padding: 0 0 0 8px;
+      .workspace-pill, .workspace-pill.workspace-pill-focused {
+        border-color: transparent;
+        background: transparent;
+        margin-right: 4px;
+      }
+      .task-window { padding: 0 2px; opacity: .89; }
+      .task-window.task-window-active { background: $selected; opacity: 1; }
+      .task-window-active .task-window-indicator { background: c.$primary; min-width: 10px; }
+    }
+    .clock, .clock label, .keyboard-layout .keyboard-layout-text {
+      font-family: $mono;
+      font-size: 10.5pt;
+      font-weight: 400;
+      font-feature-settings: "tnum";
+      color: c.$on_bar;
+    }
+    .keyboard-layout .keyboard-layout-text { font-size: 9.5pt; margin-top: 0; }
+    .system-info-tray-container { padding: 0 4px; border-spacing: 7px; }
+    .system-info-tray-container image.icon { -gtk-icon-size: 16px; }
+  }
+  .bar.panel-solid.bar-background {
+    .workspaces:not(.dots):not(.windows) .workspace.active {
+      min-height: 24px;
+      min-width: 27px;
+      background: rgba(c.$primary,.11);
+      color: $ink;
+      box-shadow: inset 0 0 0 1px rgba(c.$primary,.34);
+    }
+    .tasks .task-window.task-window-active { background: rgba(c.$primary,.095); }
+    .clock, .clock label { font-weight: 500; letter-spacing: .02em; }
+    .keyboard-layout-text { color: $ink; }
+  }
+}
+
+@mixin shade {
+  .quickcenter-win .quickcenter {
+    font-family: $sans;
+    font-weight: 400;
+    border-radius: $corner;
+    border: 1px solid $edge;
+    background: c.$surface;
+    color: c.$on_surface;
+    padding: 3px;
+    box-shadow: none;
+    .quickcenter-scroll {
+      border-radius: $corner;
+    }
+    .quick-bottom {
+      background: transparent;
+      border-radius: 0;
+      padding: 0 0 8px;
+      border-bottom: 1px solid $line;
+      .battery-pill { background: transparent; border-radius: $corner; min-height: 34px; }
+      .quick-btn {
+        background: transparent;
+        color: c.$on_surface;
+        min-width: 36px;
+        min-height: 36px;
+        border-radius: $corner;
+        padding: 0;
+        transition: background-color 110ms ease-out;
+        &:hover { background: $hover; color: c.$primary; }
+        &:active { background: $selected; color: c.$on_surface; }
+        @include ring;
+      }
+    }
+    .quick-sliders-container {
+      background: transparent;
+      border-radius: 0;
+      padding: 0 0 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid $line;
+      .m3-slider {
+        border-radius: $corner;
+        .slider-percent { font-family: $mono; font-size: 9.5pt; font-weight: 400; color: $quiet; }
+        .slider-track scale {
+          trough { min-height: 6px; border-radius: 3px; background: rgba(c.$on_surface, .13); }
+          trough highlight { margin: 0; padding: 0; min-width: 0; min-height: 6px; border-radius: 3px; background: c.$primary; }
+        }
+        .slider-icon-btn, .slider-arrow-btn, .slider-arrow-btn:focus, .slider-icon-btn:focus {
+          background: transparent;
+          border: 0;
+          border-radius: $corner;
+          &:hover { background: $hover; border: 0; }
+          image { color: c.$on_surface; }
+          @include ring;
+        }
+      }
+    }
+    .quick-tiles-row {
+      margin-bottom: 12px;
+      .quick-tile:not(.alt-flow) {
+        background: rgba(c.$on_surface, .038);
+        border: 0;
+        border-radius: $corner;
+        min-height: 58px;
+        transition: background-color 110ms ease-out;
+        .qt-icon-wrap { background: transparent; border-radius: 0; }
+        .qt-icon { color: c.$on_surface_variant; }
+        .qt-title { margin-top: 5px; font-size: 10pt; color: c.$on_surface; font-weight: 500; }
+        .qt-subtitle { font-size: 9pt; font-weight: 400; color: $quiet; padding-top: 2px; }
+        .qt-main, .qt-arrow {
+          box-shadow: none;
+          border: none;
+          background: transparent;
+          &:hover { background: $hover; }
+          @include ring;
+        }
+        .qt-main { border-radius: $corner 0 0 $corner; padding: 6px 2px 6px 4px; }
+        &.no-arrow .qt-main { border-radius: $corner; padding: 6px 4px; }
+        .qt-arrow {
+          border-radius: 0 $corner $corner 0;
+          padding: 0 9px;
+          .qt-arrow-icon { color: $quiet; }
+        }
+        &.button:hover { background: $hover; }
+        &.active, &.vpn-connected {
+          background: $selected;
+          .qt-icon-wrap { background: transparent; }
+          .qt-icon, .qt-arrow .qt-arrow-icon { color: c.$primary; }
+          .qt-title { color: c.$on_surface; }
+          .qt-subtitle { color: $quiet; }
+          .qt-main:hover, .qt-arrow:hover, &.button:hover { background: rgba(c.$primary, .10); }
+        }
+      }
+    }
+    .qc-submenu, .mp-card, .quick-toggles-container, .qc-reboot-banner,
+    .quick-toggles-container .quick-toggle.m3-button, .mp-card .mp-btn {
+      border-radius: $corner;
+      box-shadow: none;
+    }
+    .qc-submenu {
+      background: c.$surface_container_low;
+      border: 1px solid $line;
+      .qc-submenu-icon, .qc-submenu-footer, .qc-submenu-row,
+      .qc-submenu-button, .qc-submenu-row-action { border-radius: $corner; }
+      .qc-submenu-title { font-weight: 500; }
+    }
+  }
+  .quickcenter-win .quickcenter {
+    border-color: $stroke;
+    .quick-bottom .quick-btn:hover { @include selection; }
+    .quick-sliders-container .slider-percent { color: $ink; }
+    .quick-tiles-row .quick-tile:not(.alt-flow) {
+      min-height: 54px;
+      background: $paper;
+      box-shadow: inset 0 0 0 1px $line;
+      .qt-icon { color: $quiet; }
+      .qt-title { margin-top: 4px; }
+      .qt-main, &.no-arrow .qt-main { padding-top: 5px; padding-bottom: 5px; }
+      &.active, &.vpn-connected {
+        background: $selected;
+        box-shadow: inset 0 0 0 1px rgba(c.$primary,.32);
+        .qt-title, .qt-icon { color: $ink; }
+      }
+    }
+    .qc-submenu .qc-row-tile { background: transparent; color: $ink; }
+    .qc-submenu .qc-submenu-row, .qc-submenu .qc-submenu-footer { padding: 4px 8px; }
+    .qc-submenu .qc-submenu-row.qc-sel { @include selection; }
+    .mp-card .mp-time, .mp-card .mp-source, .battery-pill-percent { @include caption; }
+    .mp-card .mp-art-box, .mp-card .mp-btn-play, .mp-card .mp-btn { border-radius: $corner; }
+    .qc-submenu .qc-submenu-title { font-weight: 500; }
+  }
+}
+
+@mixin apps {
+  @include library;
+  .search-column {
+    font-family: $sans;
+    .ai-search-inner {
+      min-height: 54px;
+      padding: 0 16px;
+      border-radius: $corner;
+      background: c.$surface;
+      border: 1px solid c.$primary;
+      box-shadow: none;
+    }
+    .ai-search-entry {
+      font-family: $sans;
+      font-weight: 400;
+      font-size: 11.5pt;
+      color: c.$on_surface;
+      caret-color: c.$primary;
+      placeholder { opacity: 1; color: $quiet; }
+    }
+    .ai-search-hint, .launcher-layout-indicator {
+      background: transparent;
+      color: $quiet;
+      border-radius: $corner;
+      font-family: $mono;
+      font-weight: 400;
+      font-size: 9pt;
+      padding: 4px 2px 4px 8px;
+    }
+    .launcher-scroll, .search-section, .search-empty, .search-pinned-panel, .search-pinned-btn,
+    .search-tile, .search-section-more, .search-row-action { border-radius: $corner; }
+    .search-section, .search-pinned-panel, .search-empty {
+      background: c.$surface;
+      border: 1px solid $edge;
+      box-shadow: none;
+    }
+    .search-row image, .search-section-header image { color: c.$on_surface_variant; }
+    .search-section-title { color: $quiet; font-size: 9.5pt; font-weight: 500; }
+    .search-row {
+      padding: 8px 10px;
+      border-radius: $corner;
+      .search-row-title { font-weight: 500; font-size: 10.5pt; color: c.$on_surface; }
+      .search-row-desc { font-weight: 400; font-size: 9pt; color: $quiet; }
+      &:hover { background: $hover; }
+      &.selected { background: $selected; }
+    }
+  }
+  window.appgrid-win {
+    background: c.$surface;
+    color: c.$on_surface;
+    font-family: $sans;
+    .search-column .ai-search-inner {
+      background: c.$surface_container_lowest;
+      border-color: $edge;
+      &:focus-within { border-color: c.$primary; }
+    }
+    .appgrid-flow flowboxchild, .appgrid-folder-preview, .appgrid-folder-dialog,
+    .appgrid-search, .appgrid-page-peek, .appgrid-folder-title-entry,
+    .appgrid-item, .appgrid-new-page-drop-target { border-radius: $corner; }
+    .appgrid-flow flowboxchild { background: transparent; }
+    .appgrid-item:not(.appgrid-no-labels) { padding: 12px 3px; }
+    .appgrid-item:hover, .appgrid-page-peek:hover { background: $hover; }
+    .appgrid-flow flowboxchild:selected .appgrid-item,
+    .appgrid-flow flowboxchild:focus-visible .appgrid-item, .appgrid-item:selected {
+      background: $selected;
+      box-shadow: inset 0 0 0 1px rgba(c.$primary, .30);
+    }
+    .appgrid-name, .appgrid-name-expanded {
+      font-weight: 400;
+      font-size: 10pt;
+      color: c.$on_surface;
+      text-shadow: none;
+    }
+    .appgrid-running-dot { min-width: 12px; min-height: 3px; margin-top: 3px; background: c.$primary; }
+    .appgrid-page-peek { background: transparent; color: c.$on_surface; }
+    .appgrid-page-dot {
+      border-radius: 2px;
+      min-height: 4px;
+      min-width: 18px;
+      background: c.$on_surface;
+      &.active { min-width: 18px; background: c.$primary; }
+    }
+  }
+  popover.appgrid-menu contents, popover.appgrid-feedback contents,
+  popover.appgrid-menu .appgrid-menu-item { border-radius: $corner; }
+  .search-column {
+    .ai-search-inner { min-height: 49px; border-color: c.$primary; }
+    .ai-search-hint, .launcher-layout-indicator { @include caption; }
+    .search-section-title { @include caption; text-transform: uppercase; }
+    .search-row.selected { @include selection; }
+    .search-row-action, .search-pinned-btn { background: transparent; }
+    .search-row-action:hover, .search-pinned-btn:hover { background: $selected; }
+    .search-section, .search-pinned-panel, .search-empty { border-color: $stroke; }
+  }
+  window.appgrid-win {
+    .appgrid-flow flowboxchild:selected .appgrid-item,
+    .appgrid-flow flowboxchild:focus-visible .appgrid-item, .appgrid-item:selected {
+      box-shadow: inset 0 0 0 1px rgba(c.$primary,.4);
+    }
+    .appgrid-page-dot { min-width: 26px; min-height: 3px; }
+    .appgrid-name, .appgrid-name-expanded { font-size: 10.25pt; }
+    .appgrid-folder-title, .appgrid-folder-title-entry { @include caption; }
+    .appgrid-folder-dialog { @include frame; }
+  }
+}
+
+// Calendar owns its agenda even though Niti reuses notification widgets there.
+@mixin calendar {
+  .calendar-win .calendar-body {
+    background: c.$surface;
+    color: c.$on_surface;
+    font-family: $sans;
+    font-weight: 400;
+    border: 1px solid $edge;
+    border-radius: $corner;
+    padding: 16px 20px;
+    box-shadow: none;
+    &.calendar-compact { padding: 10px; }
+    .cal-weekday {
+      font-size: 15pt;
+      font-weight: 550;
+      text-transform: none;
+      letter-spacing: 0;
+      color: c.$on_surface;
+    }
+    .cal-date { font-size: 10.5pt; color: $quiet; margin-bottom: 8px; }
+    .cal-agenda-empty, .cal-mail-empty { font-size: 10pt; color: $quiet; }
+    .cal-right { margin-top: 0; }
+    .cal-month-card {
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      padding: 0 0 2px 0;
+    }
+    &:not(.calendar-compact) .cal-month-card {
+      border-left: 1px solid $line;
+      padding-left: 18px;
+    }
+    .cal-nav-row { padding: 0; }
+    .cal-nav-btn, .cal-privacy-btn, .cal-add-btn, .cal-month-label,
+    .cal-calendar-selector, .cal-calendar-selector button, .cal-mail-action,
+    .cal-show-all-btn, .cal-connect-btn, .cal-mail-item, .cal-agenda .notification-item {
+      border-radius: $corner;
+      box-shadow: none;
+      transition: background-color 110ms ease-out;
+      &:hover { background: $hover; color: c.$on_surface; }
+      @include ring;
+    }
+    .cal-nav-btn, .cal-privacy-btn {
+      padding: 4px;
+      min-width: 23px;
+      .cal-nav-icon { color: $quiet; }
+      &:hover .cal-nav-icon { color: c.$primary; }
+    }
+    .cal-month-label {
+      font-size: 11.5pt;
+      font-weight: 500;
+      padding: 5px 10px;
+      color: c.$on_surface;
+    }
+    .cal-grid {
+      margin-top: 0;
+      .cal-weekday-head, .cal-day {
+        font-family: $sans;
+        font-feature-settings: "tnum";
+        min-width: 36px;
+        min-height: 30px;
+      }
+      .cal-weekday-head { font-size: 9.5pt; font-weight: 500; color: $quiet; }
+      .cal-day-cell {
+        border-radius: $corner;
+        @include ring;
+        &:hover .cal-day:not(.cal-today) { background: $hover; color: c.$on_surface; }
+      }
+      .cal-day {
+        font-size: 10.5pt;
+        font-weight: 400;
+        color: c.$on_surface;
+        border-radius: $corner;
+        transition: background-color 110ms ease-out;
+        &.cal-weekend-day:not(.cal-other-month):not(.cal-today) {
+          color: $ink;
+        }
+        &.cal-other-month:not(.cal-today) { color: $quiet; }
+        &.cal-selected:not(.cal-today) {
+          background: $selected;
+          color: c.$on_surface;
+          box-shadow: inset 0 0 0 1px c.$primary;
+        }
+        &.cal-today { background: c.$primary; color: c.$on_primary; font-weight: 550; }
+      }
+      .cal-day-event-dot-active { background: c.$primary; }
+    }
+    .cal-calendar-selector, .cal-add-btn, .cal-show-all-btn, .cal-connect-btn {
+      background: rgba(c.$on_surface, .05);
+      font-size: 10pt;
+      font-weight: 400;
+      color: c.$on_surface;
+      &:hover { background: $selected; }
+    }
+    .cal-add-btn .cal-nav-icon { color: c.$primary; }
+    .cal-mail { border-top: 1px solid $line; padding-top: 10px; }
+    .cal-mail-title, .cal-agenda .notification-summary { font-weight: 500; font-size: 10.5pt; }
+    .cal-mail-item, .cal-mail-item.flat {
+      padding: 6px 8px;
+      border-radius: $corner;
+      background: transparent;
+      &:hover { background: $hover; }
+    }
+    .cal-mail-item.cal-mail-title { padding: 3px 0; }
+    .cal-mail-time { font-family: $mono; font-size: 9pt; color: $quiet; }
+    .cal-mail-action { background: transparent; color: c.$on_surface; }
+  }
+  .calendar-win .calendar-body {
+    border-color: $stroke;
+    .cal-weekday { padding-left: 0; }
+    .cal-date { @include caption; color: $quiet; font-weight: 400; }
+    .cal-month-label { @include caption; font-size: 11pt; }
+    .cal-grid .cal-weekday-head, .cal-grid .cal-day { font-family: $mono; }
+    .cal-grid .cal-weekday-head { font-size: 9pt; color: $ink; }
+    .cal-grid .cal-day { font-size: 10pt; }
+    .cal-calendar-selector, .cal-add-btn, .cal-show-all-btn, .cal-connect-btn {
+      background: $paper;
+      border: 1px solid $edge;
+      &:hover { border-color: $stroke; background: $selected; }
+    }
+  }
+}
+
+// Keep the same header, text hierarchy and actions in the transient and saved views.
+@mixin notifications {
+  window.notification-popup-container .notification-popup.notification-card {
+    border-radius: $corner;
+    background: c.$surface;
+    border: 1px solid $edge;
+    box-shadow: none;
+    padding: 10px 14px 14px;
+    &:hover { background: c.$surface; }
+  }
+  .quickcenter-win .quickcenter {
+    .notif-scroll, .quick-notifications-section scrolledwindow viewport,
+    .notification-group, .notification-card, .notification-peek, .notification-group-more {
+      border-radius: $corner;
+      box-shadow: none;
+    }
+    .quick-notifications-section {
+      border-radius: 0;
+      border-top: 1px solid $line;
+      padding: 10px 0 4px;
+      .notification-center-info-icon, .notification-center-info-label { color: $quiet; }
+      .notification-center-info-label { font-size: 10pt; font-weight: 400; }
+    }
+    .notification-group { margin: 0 1px; }
+    .notification-card {
+      background: color.mix(c.$on_surface, c.$surface, 4%);
+      padding: 9px 12px 12px;
+      &:hover { background: color.mix(c.$on_surface, c.$surface, 7%); }
+    }
+    .notification-peek-1 { background: color.mix(c.$on_surface, c.$surface, 10%); }
+    .notification-peek-2 { background: color.mix(c.$on_surface, c.$surface, 6%); }
+    .notification-group-more {
+      background: transparent;
+      color: c.$on_surface;
+      font-weight: 500;
+      font-size: 9.5pt;
+      &:hover { background: $hover; }
+    }
+  }
+  window.notification-popup-container .notification-popup,
+  .quickcenter-win .quick-notifications-section {
+    color: c.$on_surface;
+    font-family: $sans;
+    font-weight: 400;
+    .notification-group-header {
+      padding: 0 0 4px;
+      // The app icon is already present alongside the message.
+      .notification-icon { opacity: 0; }
+      .notification-group-header-label {
+        transform: translateX(-22px);
+        font-size: 9.5pt;
+        font-weight: 500;
+        color: $ink;
+      }
+      .notification-count {
+        background: $selected;
+        border-radius: $corner;
+        padding: 2px 6px;
+        font-size: 9pt;
+        font-weight: 500;
+        color: c.$on_surface;
+      }
+    }
+    .notification-group-header .notification-age, .notification-info .notification-age {
+      color: $quiet;
+      font-size: 9pt;
+      font-weight: 400;
+      font-feature-settings: "tnum";
+    }
+    .notification-content, .notification-item, .notification-focus-btn { border-radius: $corner; }
+    .notification-info {
+      .notification-summary, .notification-sender {
+        font-size: 10.5pt;
+        font-weight: 500;
+        color: c.$on_surface;
+      }
+      .notification-body { font-size: 10pt; font-weight: 400; color: $quiet; }
+    }
+    .notification-avatar, .notification-avatar-photo, .notification-initials-avatar {
+      border-radius: $corner;
+      min-width: 36px;
+      min-height: 36px;
+    }
+    .notification-avatar { min-width: 26px; background: transparent; color: c.$primary; }
+    .notification-initials-avatar { background: $selected; }
+    .notification-initials-label { color: c.$on_surface; font-weight: 500; }
+    .notification-group-header .notification-close, .notification-group-header .notification-expand,
+    .notification-item .m3-button.notification-close, .notification-action-btn {
+      border-radius: $corner;
+      background: transparent;
+      color: $quiet;
+      box-shadow: none;
+      &:hover { background: $hover; color: c.$on_surface; }
+      &:active { background: $selected; }
+      @include ring;
+    }
+    .notification-action-btn {
+      background: $selected;
+      color: c.$on_surface;
+      font-size: 9.5pt;
+      font-weight: 500;
+      padding: 2px 10px;
+    }
+  }
+  window.notification-popup-container .notification-popup.notification-card {
+    border-color: $stroke;
+    box-shadow: none;
+  }
+  window.notification-popup-container .notification-popup, .quickcenter-win .quick-notifications-section {
+    .notification-group-header .notification-age, .notification-group-header .notification-count {
+      font-family: $mono; font-size: 8.75pt;
+    }
+    .notification-group-header .notification-group-header-label { @include caption; letter-spacing: 0; }
+    .notification-action-btn { border: 1px solid rgba(c.$primary,.3); }
+  }
+  .quickcenter-win .quick-notifications-section .notification-card {
+    box-shadow: inset 0 0 0 1px $line;
+  }
+}
+
+// Only the power revealer follows the quick-center header. Other .qc-submenu
+// instances (audio, networking, etc.) live in their own containers.
+@mixin power {
+  .quickcenter-win .quickcenter .quick-bottom + revealer > .qc-submenu {
+    background: transparent;
+    font-family: $sans;
+    font-size: 10.5pt;
+    font-weight: 400;
+    color: c.$on_surface;
+    border: 0;
+    border-radius: 0;
+    border-bottom: 1px solid $line;
+    box-shadow: none;
+    padding: 0 2px 10px;
+    margin-bottom: 8px;
+    .qc-submenu-head { margin: 0 0 6px; padding: 0 8px; }
+    .qc-submenu-title { font-size: 11.5pt; font-weight: 550; color: c.$on_surface; }
+    .qc-submenu-icon, .qc-row-tile {
+      padding: 0;
+      min-width: 34px;
+      min-height: 34px;
+      border-radius: $corner;
+      background: transparent;
+      color: $quiet;
+      box-shadow: none;
+    }
+    .qc-submenu-icon, .qc-submenu-icon image { color: c.$primary; }
+    .qc-submenu-row {
+      padding: 3px 8px;
+      border-radius: $corner;
+      background: transparent;
+      color: c.$on_surface;
+      transition: background-color 110ms ease-out;
+      .qc-row-tile image { color: $quiet; }
+      &:hover {
+        background: $hover;
+        .qc-row-tile image { color: c.$primary; }
+      }
+      &:active { background: $selected; }
+      @include ring;
+    }
+    separator { background: $line; min-height: 1px; margin: 5px 8px; }
+    .qc-submenu-note {
+      background: c.$error_container;
+      color: c.$on_error_container;
+      font-size: 10.5pt;
+      font-weight: 500;
+      font-feature-settings: "tnum";
+      padding: 10px 12px;
+      margin: 4px 0 8px;
+      border-radius: $corner;
+    }
+    .qc-submenu-note ~ .qc-submenu-row { min-height: 34px; }
+  }
+  .quickcenter-win .quickcenter .quick-bottom + revealer > .qc-submenu {
+    .qc-submenu-title { @include caption; text-transform: uppercase; }
+    .qc-submenu-row {
+      padding: 2px 8px;
+      &:hover, &:focus-visible { @include selection; }
+    }
+    .qc-submenu-note { font-family: $mono; box-shadow: none; }
+  }
+}
+
+// Extra components shared with Niti Settings and GTK are switched with the
+// rest of the profile but rendered in their own processes.
+@mixin settings {
+  .settings {
+    @include frame;
+    .settings-title { font-family: $sans; font-size: 13pt; font-weight: 550; color: c.$on_surface; }
+    .settings-zone-title, .settings-module-id, .settings-folder-label { @include caption; }
+    .settings-zone-box, .settings-card, .settings-tab-bar, .settings-module-row,
+    .settings-tab, button, .settings-close-btn { border-radius: $corner; box-shadow: none; }
+    .settings-tab-active, .settings-module-row:hover { @include selection; }
+    .settings-apply-btn { background: c.$primary; color: c.$on_primary; }
+  }
+}
+@mixin gtk {}
+@mixin lock {}
+
+$ink: readable(color.mix(c.$primary, c.$on_surface, 64%));
+$stroke: color.mix(c.$primary, c.$surface, 60%);
+$paper: color.mix(c.$on_surface, c.$surface, 3%);
+$raised: color.mix(c.$on_surface, c.$surface, 6%);
+@mixin frame {
+  background: c.$surface;
+  color: c.$on_surface;
+  border: 1px solid $stroke;
+  border-radius: $corner;
+  box-shadow: none;
+}
+@mixin selection {
+  color: c.$on_surface;
+  background: $selected;
+  box-shadow: inset 0 0 0 1px rgba(c.$primary, .29);
+}
+@mixin caption {
+  font-family: $mono;
+  font-weight: 500;
+  font-size: 9.5pt;
+  letter-spacing: .03em;
+  color: $ink;
+}
+@mixin action {
+  font-family: $sans;
+  color: c.$on_surface;
+  font-size: 10pt;
+  font-weight: 500;
+  min-height: 26px;
+  padding: 4px 10px;
+  background: $paper;
+  border: 1px solid $edge;
+  box-shadow: none;
+  border-radius: $corner;
+  transition: background-color 110ms ease-out;
+  &:hover { background: $selected; color: c.$on_surface; border-color: $stroke; }
+  &:active { background: $raised; }
+  @include ring;
+}
+
+@mixin widgets {
+  // Covers the native panel widget kit, older popovers and context menus.
+  popover > contents, .wk-pop, .luch-popover, .sova-popover, .kolodec-popover,
+  .vitals-popover, .disks-popover, .palec-popover, .shwabra-popover,
+  .power-popover, .layouts-popover, .seif-popover, .overflow-tray-popover > contents,
+  popover.recording-popover > contents, .tray-menu > contents, popover.window-list > contents {
+    @include frame;
+    font-family: $sans;
+    font-weight: 400;
+    font-size: 10pt;
+  }
+  popover > contents { padding: 5px; }
+  popover contents .wk-pop { border: none; }
+  popover arrow { background: c.$surface; border-color: $stroke; }
+  popover modelbutton, popover contents row, .tray-menu-item, .window-list-item,
+  .overflow-tray-popover .overflow-tray-cell, .overflow-tray-popover .overflow-tray-cell > button {
+    border-radius: $corner;
+    min-height: 28px;
+    &:hover, &:focus-visible { background: $hover; color: c.$on_surface; }
+    &:selected { @include selection; }
+  }
+  popover modelbutton accelerator, .panel-tooltip, .panel-tooltip-window label {
+    font-family: $mono; font-size: 9pt; font-weight: 400;
+  }
+  .panel-tooltip { @include frame; padding: 5px 9px; }
+  .wk-pop .wk-section, .wk-pop .wk-title, .vitals-group-header, .sova-section,
+  .luch-section, .imageinfo-title, .recording-popover-title, .sova-popover-title,
+  .luch-popover-title { @include caption; }
+  .wk-pop .wk-title { font-family: $sans; color: c.$on_surface; letter-spacing: 0; font-size: 10pt; }
+  .wk-pop .wk-card, .sova-card, .luch-card, .sova-banner, .update-progress-card,
+  .layouts-popover .wk-card, .power-popover .wk-card, .vitals-popover .wk-card {
+    background: $paper;
+    border: 1px solid $line;
+    border-radius: $corner;
+    padding: 3px;
+    box-shadow: none;
+  }
+  .wk-pop .wk-sep, .luch-sep, .sova-sep { background: $line; margin: 2px 8px; }
+  .wk-pop .wk-row, .sova-row, .luch-row, .sova-devrow, .imageinfo-row, .power-profile-row,
+  .layouts-row, .wk-pop button.wk-row, .disks-popover .disks-btn {
+    border-radius: $corner;
+    padding: 5px 7px;
+    background: transparent;
+    &:hover { background: $hover; }
+    &:checked, &.on, &.active { @include selection; }
+    @include ring;
+  }
+  .wk-pop .wk-tile, .sova-tile, .sova-sq, .luch-tile, .sova-radar-tile {
+    background: transparent;
+    color: $ink;
+    border-radius: $corner;
+    min-height: 29px;
+    min-width: 30px;
+    image { color: inherit; }
+  }
+  .wk-pop .wk-sub, .sova-sub, .sova-row-sub, .luch-row-sub,
+  .power-profile-subtitle { color: $quiet; font-weight: 400; font-size: 9pt; }
+  .wk-pop .wk-row .wk-pill, .wk-pop .wk-pill, .wk-pop button.wk-row label.wk-pill,
+  .luch-pill, .sova-pill, .sova-chip, .imageinfo-val {
+    @include caption;
+    font-size: 8.75pt;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: transparent;
+  }
+  @each $state, $tone in (ok: #299867, am: #c58822, er: c.$error, on: c.$primary) {
+    .wk-pop .wk-row .wk-pill.#{$state}, .wk-pop .wk-pill.#{$state},
+    .wk-pop button.wk-row label.wk-pill.#{$state}, .wk-pop .wk-tile.#{$state} {
+      background: rgba($tone, .085);
+      color: readable(color.mix($tone, c.$on_surface, 52%));
+    }
+  }
+  .wk-pop button.wk-action, .wk-pop button.wk-link, .wk-pop .wk-action.small,
+  .wk-pop .vitals-action-btn, .wk-pop .vitals-edit-btn, .luch-act, .luch-action,
+  .sova-act, .sova-action, .layouts-action, .imageinfo-ab-btn, .imageinfo-refresh-btn,
+  .imageinfo-update-btn, .shwabra-run, .overflow-tray-popover .overflow-tray-setup {
+    @include action;
+  }
+  .wk-pop button.wk-action:not(.small):not(.destructive-action),
+  .sova-act-on, .luch-act-on, .sova-tile-on, .luch-tile-on {
+    background: $selected;
+    color: $ink;
+    border-color: $stroke;
+    &:hover { background: c.$primary; color: c.$on_primary; }
+  }
+  .wk-pop .wk-bar, .wk-pop .wk-bar trough, .wk-pop .wk-bar progress {
+    min-height: 5px; border-radius: 2px;
+  }
+  .palec-card, .seif-card, .kolodec-card, .sova-entry, .vitals-submenu,
+  .vitals-switch-row, .window-list, .tray-menu, .layout-active, .media .app-button,
+  .recording-stop-button, .oko-start, .sova-dropzone { border-radius: $corner; }
+  .tray-menu .tray-menu-item:hover, .window-list .window-list-item:hover { @include selection; }
+}
+
+@mixin overlays {
+  .hotkeys-win .hotkeys-outer {
+    @include frame;
+    font-family: $sans;
+    padding: 10px;
+    box-shadow: 0 5px 12px rgba(black, .14);
+    .hotkeys-search, .hotkeys-reset, .hotkeys-desc-entry {
+      color: c.$on_surface;
+      background: $paper;
+      border: 1px solid $edge;
+      border-radius: $corner;
+      min-height: 31px;
+      padding: 2px 10px;
+      &:focus-within { border-color: c.$primary; }
+    }
+    .hotkeys-search text { caret-color: c.$primary; }
+    .hotkeys-reset { min-width: 24px; padding: 0 6px; }
+    .hotkeys-favorites-block {
+      background: $paper;
+      border: 1px solid $edge;
+      border-radius: $corner;
+      padding: 4px;
+      margin: 4px 6px 10px;
+    }
+    .hotkeys-section {
+      @include caption;
+      text-transform: uppercase;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      padding: 3px 5px;
+    }
+    .hotkeys-row {
+      border-radius: $corner;
+      padding: 5px 6px;
+      &:hover { @include selection; }
+    }
+    .hotkeys-key {
+      @include caption;
+      border: 1px solid rgba(c.$primary,.26);
+      border-radius: 4px;
+      background: rgba(c.$primary,.06);
+      padding: 3px 4px;
+      font-size: 9.5pt;
+    }
+    .hotkeys-desc { color: c.$on_surface; font-size: 10pt; font-weight: 400; }
+    .hotkeys-star-pinned { color: $ink; }
+    .hotkeys-close { @include action; }
+  }
+  .app-switcher-panel {
+    @include frame;
+    padding: 13px;
+    .app-switcher-item {
+      padding: 7px;
+      border-radius: $corner;
+      &:hover { background: $hover; }
+      &.selected { background: $selected; box-shadow: inset 0 0 0 1px rgba(c.$primary,.48); }
+    }
+    .app-switcher-title { @include caption; font-size: 10pt; color: c.$on_surface; }
+  }
+  .dock-panel, .dock-taskbar-panel, .dock-confirm {
+    @include frame;
+    .dash-slot, .dock-apps-button, .dock-confirm-tile, button {
+      border-radius: $corner;
+      &:hover { background: $hover; }
+    }
+    .dock-running-dot { background: c.$primary; border-radius: 2px; min-height: 3px; }
+    .dock-divider { background: $edge; }
+  }
+  .dock-confirm-cancel, .dock-confirm-remove { border-radius: $corner; }
+  .osd {
+    @include frame;
+    padding: 12px 16px;
+    .m3-icon { color: $ink; }
+    scale trough {
+      background: $raised;
+      box-shadow: none;
+      border-radius: 3px;
+      min-height: 7px;
+      highlight { min-height: 7px; min-width: 2px; border-radius: 3px; background: c.$primary; }
+    }
+  }
+  .ai-search-window .ai-search-inner { @include frame; min-height: 50px; }
+  .ai-search-window .ai-search-hint { @include caption; background: transparent; }
+  .ai-search-window .ai-search-entry { font-family: $sans; font-size: 11.5pt; }
+}
+
+@mixin dialogs {
+  .diagnostic-report-card, dialog.alert sheet, .dialog-window, .secret-prompt-box,
+  .whatsnew-card, .ops-banner, .qc-editor-window .qc-editor {
+    @include frame;
+    font-family: $sans;
+    font-weight: 400;
+  }
+  .diagnostic-report-title, .secret-prompt-title, dialog.alert .message-area > .heading-bin label,
+  .whatsnew-title, .ops-title, .qc-editor-title {
+    color: c.$on_surface;
+    font-weight: 550;
+    font-size: 13pt;
+  }
+  .diagnostic-report-text, .secret-prompt-text, .ops-detail, .whatsnew-item {
+    color: $quiet; font-size: 10pt;
+  }
+  .diagnostic-report-button, .secret-prompt-button, .secret-prompt-entry,
+  .whatsnew-close, .whatsnew-link, dialog.alert .response-area button,
+  .qc-editor button, .qc-editor-search, .qc-editor-now, .qc-editor-row, .qc-editor-preview,
+  .qc-editor-tile, .qc-editor-ghost, .qc-editor-chip, .qc-editor-badge, .qc-editor-pane,
+  .qc-editor-dashed, .qc-editor-row-icon, .ops-tile {
+    border-radius: $corner;
+    box-shadow: none;
+    font-weight: 500;
+  }
+  window.qc-editor-window {
+    border-radius: $corner;
+    background: c.$surface;
+    .qc-editor-chip { padding: 0 7px; font-size: 9.5pt; }
+    .qc-editor-head { border-bottom: 1px solid $line; }
+  }
+  .qc-editor {
+    .qc-editor-now, .qc-editor-canvas, .qc-editor-catalog, .qc-editor-tile,
+    .qc-editor-slider-row, .qc-editor-preview, .qc-editor-circle, .qc-editor-row,
+    .qc-editor-chipbtn, .qc-editor-add, .qc-editor-plus, .qc-editor-minus,
+    .qc-editor-link, .qc-editor-chip, .qc-editor-close {
+      border-radius: $corner;
+      box-shadow: none;
+    }
+    .qc-editor-now { background: $paper; border: 1px solid $edge; }
+    .qc-editor-tile, .qc-editor-slider-row, .qc-editor-chipbtn, .qc-editor-row {
+      background: $raised; color: c.$on_surface;
+    }
+    .qc-editor-chip.active, .qc-editor-tile:hover { @include selection; }
+    .qc-editor-circle { background: transparent; color: $ink; }
+    .qc-editor-chipbtn, .qc-editor-hint, .qc-editor-slider-name { font-weight: 400; }
+  }
+  .qc-editor .qc-editor-section, .qc-editor-subsection, .whatsnew-kicker,
+  .whatsnew-date, .ops-percent, .ops-extra { @include caption; }
+  .qc-editor-window .qc-editor .qc-editor-search, .secret-prompt-entry {
+    background: $paper; color: c.$on_surface; border: 1px solid $edge;
+    &:focus-within { border-color: c.$primary; }
+  }
+  .diagnostic-report-button.suggested-action, .secret-prompt-primary, .qc-editor .qc-editor-apply {
+    background: c.$primary;
+    color: c.$on_primary;
+  }
+  .ops-bar trough, .ops-bar progress { border-radius: 3px; }
+}
+
+@mixin icons {
+  .bar .system-info-tray-container .icon { -gtk-icon-size: 17px; }
+  .bar .tasks .task-window image { -gtk-icon-size: 18px; }
+}
+
+@mixin commands {
+  .bar .left-widgets .okolitsa-key {
+    padding: 0 5px;
+    margin: 0 5px 0 0;
+    border-radius: $corner;
+    min-height: 0;
+    min-width: 20px;
+    color: $ink;
+    background: transparent;
+    box-shadow: none;
+    &:hover { color: c.$on_bar; background: $selected; }
+    &:active { background: c.$primary; color: c.$on_primary; }
+    @include ring;
+  }
+}
+
+// АppGrid uses the same favorites as the dock. Non-layout controls are overlays,
+// so the star never shifts the application icon or shortens its label.
+@mixin library {
+  window.appgrid-win {
+    .appgrid-inner { padding: 38px 32px 18px; }
+    .search-column {
+      margin-bottom: 26px;
+      min-width: 0;
+      .ai-search-inner { min-height: 48px; min-width: 630px; }
+    }
+    .ok-section {
+      @include caption;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+    .ok-favorites { padding-bottom: 6px; }
+    .ok-pin-hint {
+      color: $quiet; font-family: $mono; font-size: 9pt; font-weight: 400;
+    }
+    .ok-grid-header { margin: 6px 0 10px; }
+    .ok-pins { padding: 0; }
+    .appgrid-flow flowboxchild { margin: 0; padding: 0; }
+    .appgrid-flow .appgrid-item, .appgrid-flow .appgrid-item:not(.appgrid-no-labels) {
+      padding: 7px 5px; border-radius: $corner;
+    }
+    .appgrid-flow .appgrid-icon { margin-bottom: 0; }
+    .appgrid-flow .appgrid-name {
+      font-family: $sans; font-weight: 400; font-size: 10.25pt;
+      color: c.$on_surface; padding: 0; margin: 0;
+    }
+    .appgrid-flow .appgrid-running-dot { min-height: 3px; min-width: 12px; margin-top: 0; }
+    .appgrid-flow .ok-star {
+      min-width: 28px; min-height: 28px; margin: 3px; padding: 0;
+      color: $quiet; border: 0; background: transparent; box-shadow: none;
+      border-radius: $corner; opacity: 0; transition: opacity 90ms ease-out;
+      image { -gtk-icon-size: 15px; }
+    }
+    .appgrid-flow flowboxchild:hover .ok-star, .appgrid-flow flowboxchild:selected .ok-star,
+    .appgrid-flow flowboxchild:focus-within .ok-star, .appgrid-flow .ok-star.pinned { opacity: 1; }
+    .appgrid-flow .ok-star.pinned { color: $ink; }
+    .appgrid-flow .ok-star:hover { background: $selected; color: $ink; }
+  }
+}

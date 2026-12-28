@@ -1,0 +1,379 @@
+diff --git a/data/pages/extensions/extensions-panel.blp b/data/pages/extensions/extensions-panel.blp
+index 79ea42a..f32c131 100644
+--- a/data/pages/extensions/extensions-panel.blp
++++ b/data/pages/extensions/extensions-panel.blp
+@@ -19,6 +19,11 @@ template $TunerNitiExtensionsExtensionPage: Adw.Bin {
+         orientation: vertical;
+         spacing: 12;
+ 
++        Adw.PreferencesGroup local_group {
++          title: "Локальное оформление";
++          visible: false;
++        }
++
+         Adw.StatusPage unavailable_page {
+           visible: false;
+           icon-name: "network-error-symbolic";
+@@ -27,7 +32,7 @@ template $TunerNitiExtensionsExtensionPage: Adw.Bin {
+         }
+ 
+         Adw.PreferencesGroup installed_group {
+-          title: "Установленные расширения";
++          title: "Расширения из репозиториев";
+           header-suffix: Button add_button {
+             icon-name: "list-add-symbolic";
+             tooltip-text: "Добавить репозиторий";
+diff --git a/src/app.vala b/src/app.vala
+index 5df4af6..1123a54 100644
+--- a/src/app.vala
++++ b/src/app.vala
+@@ -62,6 +62,18 @@ namespace NitiSettings {
+             SidebarLayout.data_dir = DATADIR;
+ 
+             morning_css = new Gtk.CssProvider();
++            try {
++                style_watch = GLib.File.new_for_path (style_path ()).monitor_file (FileMonitorFlags.NONE);
++                style_watch.changed.connect (() => {
++                    if (style_timer != 0) Source.remove (style_timer);
++                    style_timer = Timeout.add (150, () => {
++                        style_timer = 0;
++                        reload_morning_css ();
++                        if (main_window != null) main_window.refresh_appearance ();
++                        return Source.REMOVE;
++                    });
++                });
++            } catch (Error e) { debug ("style monitor: %s", e.message); }
+             reload_morning_css();
+             Pages.lap("morning css");
+             Adw.StyleManager.get_default().notify["accent-color"].connect(() => reload_morning_css());
+@@ -127,6 +139,12 @@ namespace NitiSettings {
+         }
+ 
+         private Gtk.CssProvider morning_css;
++        private GLib.FileMonitor? style_watch;
++        private uint style_timer;
++        internal static bool graphic = false;
++        private static string style_path () {
++            return Path.build_filename (Environment.get_user_config_dir (), "niti-vala", "styles", "main.scss");
++        }
+ 
+         /** Палитра «Утра» перекрашивается под системный акцент: заменяем цвета макета производными от акцента. */
+         private uint icons_timer = 0;
+@@ -135,7 +153,19 @@ namespace NitiSettings {
+ 
+         private void reload_morning_css() {
+             var css = MorningStyle.morning_css_text();
+-            if (css != null) morning_css.load_from_string(css);
++            if (css == null) return;
++            graphic = false;
++            try {
++                string sheet, extra;
++                FileUtils.get_contents (style_path (), out sheet);
++                if (sheet.contains ("@include okolitsaShell.settings;")) {
++                    FileUtils.get_contents (Path.build_filename (Environment.get_home_dir (), ".local",
++                                            "share", "okolitsa-shell", "settings.css"), out extra);
++                    css += "\n" + extra;
++                    graphic = true;
++                }
++            } catch (Error e) { debug ("local stylesheet: %s", e.message); }
++            morning_css.load_from_string (css);
+         }
+ 
+         private void apply_ui_style() {
+diff --git a/src/pages/appearance/plugin.vala b/src/pages/appearance/plugin.vala
+index 156aea4..5c1e4bf 100644
+--- a/src/pages/appearance/plugin.vala
++++ b/src/pages/appearance/plugin.vala
+@@ -532,6 +532,7 @@ namespace TunerNiriAppearance {
+                 var header = new Adw.WrapBox () { child_spacing = 12, line_spacing = 4, margin_start = 12, margin_end = 12, margin_bottom = 8, margin_top = 6 };
+                 var title = new Gtk.Label ("Внешний вид") { xalign = 0, hexpand = true };
+                 title.add_css_class ("m-page-title");
++                title.add_css_class ("ok-appearance-heading");
+                 header.append (title);
+                 header.append (switcher);
+                 tabs.append (new Adw.Clamp () { maximum_size = 1400, child = header });
+diff --git a/src/pages/extensions/extension-page.vala b/src/pages/extensions/extension-page.vala
+index 43cce45..a0804d4 100644
+--- a/src/pages/extensions/extension-page.vala
++++ b/src/pages/extensions/extension-page.vala
+@@ -27,6 +27,15 @@ namespace TunerNitiExtensions {
+         [GtkChild]
+         private unowned Gtk.Label status_label;
+ 
++        [GtkChild]
++        private unowned Adw.PreferencesGroup local_group;
++        private Adw.ExpanderRow shell;
++        private Adw.SwitchRow[] components = {};
++        private const string[] PARTS = { "panel", "shade", "apps", "calendar", "notifications", "power",
++                                         "widgets", "overlays", "dialogs", "settings", "gtk", "lock", "icons", "commands" };
++        private bool syncing;
++        private bool pending;
++        private string helper;
+         private DBusProxy? proxy;
+         private ProfileConfig profile = ProfileConfig.load ();
+         private Gtk.StringList profile_model;
+@@ -40,6 +49,7 @@ namespace TunerNitiExtensions {
+         private bool disposed;
+ 
+         public ExtensionPage () {
++            setup_shell ();
+             profile_model = new Gtk.StringList (null);
+             profile_model.append ("Минимальный");
+             profile_model.append ("Сбалансированный");
+@@ -68,6 +78,103 @@ namespace TunerNitiExtensions {
+             });
+         }
+ 
++        // Local style modules are distinct from executable registry widgets.
++        private void setup_shell () {
++            helper = GLib.Path.build_filename (Environment.get_home_dir (), ".local", "bin", "okolitsa-shell");
++            if (!FileUtils.test (helper, FileTest.IS_EXECUTABLE)) return;
++            local_group.visible = true;
++            shell = new Adw.ExpanderRow () {
++                title = "Околица",
++                subtitle = "Оформление рабочего стола в цветах текущей темы",
++                show_enable_switch = true
++            };
++            local_group.add (shell);
++            local_group.add_css_class ("okolitsa-controls");
++            string[] names = { "Панель", "Шторка", "Меню приложений",
++                               "Календарь", "Уведомления", "Меню питания",
++                               "Меню панели", "Переключение и подсказки", "Диалоги",
++                               "Настройки", "Окна GTK 4", "Экран блокировки",
++                               "Значки Околицы", "Командное меню" };
++            string[] subtitles = {
++                "Рабочие столы, открытые приложения, часы и индикаторы",
++                "Быстрые настройки и ползунки",
++                "Поиск и сетка приложений",
++                "Сетка месяца, события и почта",
++                "Всплывающие сообщения и история в шторке",
++                "Действия с питанием и сеансом",
++                "Виджеты, системные индикаторы и контекстные меню",
++                "Горячие клавиши, окна, док и индикаторы уровня",
++                "Запросы, мастер голоса и отчёты диагностики",
++                "Навигация, вкладки и элементы всех разделов",
++                "Оформление стандартных элементов при следующем запуске программ",
++                "Часы, дата и элементы разблокировки Seni",
++                "Значки приложений и индикаторов для светлой и тёмной темы",
++                "Кнопка слева на панели и сочетание Super + Alt + Space"
++            };
++            for (int i = 0; i < PARTS.length; i++) {
++                var row = new Adw.SwitchRow () { title = names[i], subtitle = subtitles[i] };
++                components += row;
++                shell.add_row (row);
++                row.notify["active"].connect (() => queue_shell ());
++            }
++            shell.notify["enable-expansion"].connect (() => queue_shell ());
++            local_group.map.connect (sync_shell);
++            sync_shell ();
++            shell.expanded = shell.enable_expansion;
++        }
++
++        private void sync_shell () {
++            if (pending || disposed || syncing || shell == null) return;
++            string text = "";
++            try {
++                FileUtils.get_contents (GLib.Path.build_filename (Environment.get_user_config_dir (),
++                                        "niti-vala", "styles", "main.scss"), out text);
++            } catch (Error e) { text = ""; }
++            syncing = true;
++            bool active = text.contains ("// >>> okolitsa-shell");
++            for (int i = 0; i < PARTS.length; i++)
++                components[i].active = !active || text.contains ("@include okolitsaShell." + PARTS[i] + ";");
++            shell.enable_expansion = active;
++            syncing = false;
++        }
++
++        private void queue_shell () {
++            if (syncing || disposed) return;
++            pending = true;
++            bool any = false;
++            foreach (var row in components) if (row.active) any = true;
++            if (!any) {
++                syncing = true;
++                shell.enable_expansion = false;
++                foreach (var row in components) row.active = true;
++                syncing = false;
++            }
++            NitiSettings.Staging.get_default ().stage ("okolitsa-shell", () => apply_shell.begin ());
++        }
++
++        private async void apply_shell () {
++            if (disposed) return;
++            string[] args = { helper, "set" };
++            if (shell.enable_expansion) {
++                for (int i = 0; i < PARTS.length; i++) if (components[i].active) args += PARTS[i];
++            }
++            local_group.sensitive = false;
++            try {
++                var child = new GLib.Subprocess.newv (args, SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_PIPE);
++                string out_text, err_text;
++                yield child.communicate_utf8_async (null, calls, out out_text, out err_text);
++                if (!disposed && !child.get_successful ()) show_status ("Околица. " + err_text.strip ());
++            } catch (Error e) {
++                if (!disposed) show_status ("Околица. " + e.message);
++            } finally {
++                pending = false;
++                if (!disposed) {
++                    local_group.sensitive = true;
++                    sync_shell ();
++                }
++            }
++        }
++
+         private static uint profile_index (ProfileMode value) {
+             return (uint) value;
+         }
+@@ -174,6 +281,11 @@ namespace TunerNitiExtensions {
+             installed_list.remove_all ();
+             bool has_installed = false;
+             foreach (ExtensionItem item in items) {
++                // The local menu has its own switch that also manages the Niri binding.
++                if (local_group.visible && item.id == "okolitsa-menu" &&
++                    FileUtils.test (GLib.Path.build_filename (Environment.get_user_data_dir (),
++                        "niti-vala", "extensions", "okolitsa-menu", ".okolitsa-owned"), FileTest.IS_REGULAR))
++                    continue;
+                 if (item.state != "installed") {
+                     continue;
+                 }
+@@ -182,8 +294,8 @@ namespace TunerNitiExtensions {
+             }
+             if (!has_installed) {
+                 var empty = new Adw.ActionRow () {
+-                    title = "Нет установленных расширений",
+-                    subtitle = "Добавьте репозиторий кнопкой «+».",
++                    title = "Репозитории расширений",
++                    subtitle = "Для подключения нажмите «+».",
+                 };
+                 installed_list.append (empty);
+             }
+diff --git a/src/pages/niti-settings/search-index.vala b/src/pages/niti-settings/search-index.vala
+index 00b61a9..3fe1129 100644
+--- a/src/pages/niti-settings/search-index.vala
++++ b/src/pages/niti-settings/search-index.vala
+@@ -19,7 +19,17 @@ namespace TunerNitiSettings {
+             var page_object = new Json.Object ();
+             page_object.set_string_member ("id", page.id);
+             page_object.set_string_member ("title", page.title ?? "");
+-            page_object.set_string_member ("icon", page.icon_name ?? "");
++            // The launcher's icon theme cannot see symbols embedded in the
++            // settings executable. Use installed equivalents in the search index.
++            string symbol = page.icon_name ?? "";
++            switch (symbol) {
++                case "tuner-niri-settings-symbolic": symbol = "preferences-desktop-display-symbolic"; break;
++                case "tuner-niti-panel-symbolic": symbol = "preferences-system-symbolic"; break;
++                case "tuner-niti-quickmenu-symbolic": symbol = "view-grid-symbolic"; break;
++                case "plafon-system-monitor-symbolic": symbol = "applications-system-symbolic"; break;
++                case "preferences-desktop-default-applications-symbolic": symbol = "preferences-other-symbolic"; break;
++            }
++            page_object.set_string_member ("icon", symbol);
+ 
+             var keyword_array = new Json.Array ();
+             foreach (var keyword in keywords)
+diff --git a/src/ui/main-window.vala b/src/ui/main-window.vala
+index 199a3e8..f11b929 100644
+--- a/src/ui/main-window.vala
++++ b/src/ui/main-window.vala
+@@ -37,10 +37,18 @@ namespace NitiSettings {
+             KeyboardNav.attach(this);
+         }
+ 
++        internal void refresh_appearance () {
++            if (sidebar_width != null) sidebar_width.fit (get_width ());
++        }
++
+         public MainWindow(Gtk.Application app) {
+             Object(application: app);
+ 
+             sidebar_width = new SidebarWidth (this, split_view, panel_list);
++            ((Gtk.Widget) this).realize.connect (() => {
++                var surface = get_surface ();
++                if (surface != null) surface.layout.connect ((w, h) => sidebar_width.fit (w));
++            });
+ 
+             NitiSettings.init(
+                 text => {
+diff --git a/src/ui/morning-icons.vala b/src/ui/morning-icons.vala
+index 4c239a8..71d8a5b 100644
+--- a/src/ui/morning-icons.vala
++++ b/src/ui/morning-icons.vala
+@@ -74,6 +74,19 @@ namespace NitiSettings {
+             {"displays","Масштаб","tune"},
+             {"displays","Поворот","mon"},
+             {"displays","Зеркалирование","mon"},
++            {"tuner-niti-extensions","Околица","brush"},
++            {"tuner-niti-extensions","Значки Околицы","app"},
++            {"tuner-niti-extensions","Командное меню","term"},
++            {"tuner-niti-extensions","Меню панели","list"},
++            {"tuner-niti-extensions","Переключение и подсказки","kb"},
++            {"tuner-niti-extensions","Диалоги","doc"},
++            {"tuner-niti-extensions","Настройки","gear"},
++            {"tuner-niti-extensions","Окна GTK 4","lay"},
++            {"tuner-niti-extensions","Экран блокировки","lock"},
++            {"tuner-niti-extensions","Шторка","tune"},
++            {"tuner-niti-extensions","Календарь","cal"},
++            {"tuner-niti-extensions","Уведомления","bell"},
++            {"tuner-niti-extensions","Меню питания","pwr"},
+             {"tuner-niti-extensions","Блюр окон","ext"},
+             {"tuner-niti-extensions","Прозрачные окна","ext"},
+             {"tuner-niti-extensions","Иконки в трее","ext"},
+diff --git a/src/ui/morning.vala b/src/ui/morning.vala
+index 8d92e66..a81d0c2 100644
+--- a/src/ui/morning.vala
++++ b/src/ui/morning.vala
+@@ -22,7 +22,9 @@ namespace NitiSettings {
+             {"tuner-niri-settings","Менеджер окон","Niri: окна, рамки, правила"},
+             {"tuner-niti-vala-wip","Рабочий стол","Панель, док, меню приложений"},
+             {"tuner-niti-vala-wip-quickcenter","Рабочий стол · QuickMenu","Блоки меню"},
+-            {"tuner-niti-extensions","Расширения","Дополнения оболочки"},
++            {"tuner-niti-extensions","Расширения",""},
++            {"tuner-niti-search","Поиск","Приложения, файлы и настройки"},
++            {"tuner-niti-sharing","Общий доступ","Сетевые службы и доступ к файлам"},
+             {"tuner-niri-powermenu","Меню питания","Пункты в меню завершения"},
+             {"tuner-niti-online-accounts","Учётные записи","Облака, почта, календари и файлы"},
+             {"tuner-niti-gamemode","Игровой режим","Gamescope, Steam и планировщик"},
+@@ -71,6 +73,12 @@ namespace NitiSettings {
+                         s.add_css_class ("m-sb");
+                         box.append (s);
+                     }
++                    box.add_css_class ("ok-page-heading");
++                    if (id != "tuner-niri-wallpapers") {
++                        box.margin_start = box.margin_end = id == "tuner-niti-extensions" ? 0 : 12;
++                        box.margin_bottom = 12;
++                        return new Adw.Clamp () { maximum_size = 1400, tightening_threshold = 1400, child = box, margin_start = 14, margin_end = 14 };
++                    }
+                     return box;
+                 }
+             return null;
+diff --git a/src/ui/sidebar-width.vala b/src/ui/sidebar-width.vala
+index a4d4d32..417b6c7 100644
+--- a/src/ui/sidebar-width.vala
++++ b/src/ui/sidebar-width.vala
+@@ -19,6 +19,7 @@ namespace NitiSettings {
+             this.split = split;
+             this.list = list;
+             width = load ();
++            manual = FileUtils.test (file (), FileTest.IS_REGULAR);
+             apply ();
+             list.toggle_sidebar.connect (toggle);
+             attach_drag ();
+@@ -45,7 +46,19 @@ namespace NitiSettings {
+             return ICONS;
+         }
+ 
++        // A user resize or explicit collapse always wins over automatic fitting.
++        private bool manual;
++        internal void fit (int available) {
++            if (manual || grabbed || available < 1) return;
++            int target = App.graphic && Morning.active () && available >= 1190 ? 228 : ICONS;
++            if (width != target) {
++                width = target;
++                apply ();
++            }
++        }
++
+         private void save () {
++            manual = true;
+             try {
+                 DirUtils.create_with_parents (Path.get_dirname (file ()), 0755);
+                 FileUtils.set_contents (file (), width.to_string ());

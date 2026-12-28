@@ -1,0 +1,841 @@
+diff --git a/modules/launcher/appfolder-dialog.vala b/modules/launcher/appfolder-dialog.vala
+index f066594..1e3db10 100644
+--- a/modules/launcher/appfolder-dialog.vala
++++ b/modules/launcher/appfolder-dialog.vala
+@@ -143,8 +143,7 @@ namespace Niti.AppGrid {
+                 box.append (image);
+                 var label = new Gtk.Label (index < labels.length ? labels[index] : member_id);
+                 label.add_css_class ("appgrid-name");
+-                label.ellipsize = Pango.EllipsizeMode.END;
+-                label.max_width_chars = 1;
++                Library.style_label (label);
+                 label.hexpand = true;
+                 label.visible = show_labels;
+                 box.append (label);
+diff --git a/modules/launcher/appfolder.vala b/modules/launcher/appfolder.vala
+index cd80097..9d5e638 100644
+--- a/modules/launcher/appfolder.vala
++++ b/modules/launcher/appfolder.vala
+@@ -47,8 +47,8 @@ namespace Niti.AppGrid {
+             content.append (preview);
+             var label = new Gtk.Label (folder.name != "" ? folder.name : "Папка");
+             label.add_css_class ("appgrid-name");
+-            label.ellipsize = Pango.EllipsizeMode.END;
+-            label.max_width_chars = 1;
++            Library.style_label (label);
++            label.max_width_chars = 14;
+             label.hexpand = true;
+             label.visible = show_label;
+             content.append (label);
+diff --git a/modules/launcher/appgrid.vala b/modules/launcher/appgrid.vala
+index ed4e50e..a100cec 100644
+--- a/modules/launcher/appgrid.vala
++++ b/modules/launcher/appgrid.vala
+@@ -32,6 +32,7 @@ namespace Niti.AppGrid {
+             return true;
+         }
+ 
++        internal Library library;
+         internal Gtk.Entry search_entry;
+         internal Niti.Launcher.SearchBlock search_block;
+         internal Gtk.Overlay page_view;
+@@ -169,7 +170,18 @@ namespace Niti.AppGrid {
+             return result;
+         }
+         internal void load_apps (GLib.List<Niti.Applications.App> source) {
+-            all_apps = copy_apps (source);
++            all_apps = new GLib.List<Niti.Applications.App> ();
++            var known = new GLib.GenericSet<string> (str_hash, str_equal);
++            var launches = new GLib.GenericSet<string> (str_hash, str_equal);
++            foreach (unowned Niti.Applications.App item in source) {
++                if (known.contains (item.id)) continue;
++                known.add (item.id);
++                string key = item.name.strip ().casefold () + "\x1f" + item.exec.strip () +
++                    "\x1f" + item.path + "\x1f" + item.terminal.to_string ();
++                if (item.exec.strip () != "" && launches.contains (key)) continue;
++                launches.add (key);
++                all_apps.append (item);
++            }
+             all_apps.sort ((a, b) => GLib.strcmp (a.name.down (), b.name.down ()));
+             uninstaller.refresh_dead_ids ();
+             var ids = new GLib.HashTable<string, bool> (str_hash, str_equal);
+@@ -210,7 +222,7 @@ namespace Niti.AppGrid {
+             var seen_folders = new GLib.HashTable<string, bool> (str_hash, str_equal);
+             foreach (unowned Niti.Applications.App app in all_apps) {
+                 AppGridFolder? folder = folders.folder_for_app (app.id);
+-                string name = app.name;
++                string name = Library.title (app);
+                 if (folder != null) {
+                     if (seen_folders.contains (folder.id)) continue;
+                     seen_folders.insert (folder.id, true);
+@@ -276,7 +288,7 @@ namespace Niti.AppGrid {
+         }
+ 
+         internal unowned Gtk.FlowBoxChild? selected_child () {
+-            Gtk.FlowBox flow = searching ? search_flow : pages.nth_data ((uint) page_controller.current_page);
++            Gtk.FlowBox flow = searching ? search_flow : (library.on_pins ? library.pins : pages.nth_data ((uint) page_controller.current_page));
+             var selected = flow.get_selected_children ();
+             return selected.length () > 0 ? selected.nth_data (0) : flow.get_child_at_index (0);
+         }
+@@ -317,6 +329,8 @@ namespace Niti.AppGrid {
+                 launching_icon = null;
+             }
+             have_pointer_position = false;
++            library.on_pins = false;
++            library.pins.unselect_all ();
+             foreach (unowned Gtk.FlowBox page_flow in pages) page_flow.unselect_all ();
+             power_boost.acquire ();
+             paging.unpark ();
+@@ -418,6 +432,7 @@ namespace Niti.AppGrid {
+             if (hide_id != 0) { GLib.Source.remove (hide_id); hide_id = 0; }
+             if (edge_page_id != 0) { GLib.Source.remove (edge_page_id); edge_page_id = 0; }
+             paging.stop_page_animations ();
++            if (library != null) library.dispose ();
+             if (apps_changed_id != 0) { apps_svc.disconnect (apps_changed_id); apps_changed_id = 0; }
+             if (close_id != 0) { win.disconnect (close_id); close_id = 0; }
+             if (search_changed_id != 0) { search_entry.disconnect (search_changed_id); search_changed_id = 0; }
+@@ -445,3 +460,250 @@ namespace Niti.AppGrid {
+         }
+     }
+ }
++
++namespace Niti.AppGrid {
++    // The dock and Ctrl+D use the existing Niti launcher-pinned store.
++    // A pin changes this projection, never the stored layout or folder membership.
++    internal class Library : GLib.Object {
++        private unowned Module m;
++        internal Gtk.FlowBox pins;
++        internal Gtk.Box header;
++        private Gtk.Box favorites;
++        private Gtk.Label caption;
++        private Gtk.Label hint;
++        private Gtk.ScrolledWindow strip;
++        private ulong pin_id;
++        private uint pending;
++        private Gtk.Button prev;
++        private Gtk.Button next;
++        private uint shown_count;
++        private uint scroll_after;
++        internal bool on_pins = false;
++        internal int cell_width = 176;
++        internal int gap = 20;
++        internal int pin_size = 64;
++
++        internal Library (Module grid, Gtk.Box inner) {
++            m = grid;
++            header = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) { halign = Gtk.Align.CENTER };
++            header.add_css_class ("ok-library");
++            inner.append (header);
++            favorites = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
++            favorites.add_css_class ("ok-favorites");
++            header.append (favorites);
++            var top = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 14);
++            var title = new Gtk.Label ("Избранное") { xalign = 0, hexpand = true };
++            title.add_css_class ("ok-section");
++            top.append (title);
++            hint = new Gtk.Label ("Ctrl + D    Закрепить или убрать") { xalign = 1 };
++            hint.add_css_class ("ok-pin-hint");
++            top.append (hint);
++            prev = arrow (false);
++            next = arrow (true);
++            top.append (prev);
++            top.append (next);
++            favorites.append (top);
++            strip = new Gtk.ScrolledWindow () { hscrollbar_policy = Gtk.PolicyType.AUTOMATIC,
++                vscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true,
++                propagate_natural_width = false, overlay_scrolling = true };
++            pins = m.make_flow ();
++            pins.add_css_class ("ok-pins");
++            pins.halign = Gtk.Align.START;
++            pins.valign = Gtk.Align.START;
++            strip.set_child (pins);
++            strip.hadjustment.value_changed.connect (update_arrows);
++            strip.hadjustment.changed.connect (update_arrows);
++            favorites.append (strip);
++            caption = new Gtk.Label ("Приложения") { xalign = 0 };
++            caption.add_css_class ("ok-section");
++            caption.add_css_class ("ok-grid-header");
++            header.append (caption);
++            var weak_lib = GLib.WeakRef (this);
++            pin_id = m.apps_svc.pinned_changed.connect (() => {
++                var lib = weak_lib.get () as Library;
++                if (lib != null) lib.defer_rebuild ();
++            });
++        }
++
++        private Gtk.Button arrow (bool forward) {
++            var button = new Gtk.Button.from_icon_name (forward ? "go-next-symbolic" : "go-previous-symbolic");
++            button.tooltip_text = forward ? "Следующие избранные" : "Предыдущие избранные";
++            button.add_css_class ("ok-fav-nav");
++            button.update_property (Gtk.AccessibleProperty.LABEL, button.tooltip_text, -1);
++            var weak_lib = GLib.WeakRef (this);
++            button.clicked.connect (() => {
++                var self = weak_lib.get () as Library;
++                if (self == null) return;
++                var a = self.strip.hadjustment;
++                a.value += (forward ? 1 : -1) * (self.cell_width + self.gap);
++            });
++            return button;
++        }
++
++        private void update_arrows () {
++            var a = strip.hadjustment;
++            prev.sensitive = a.value > 1;
++            next.sensitive = a.value + a.page_size < a.upper - 1;
++        }
++
++        internal static string title (Niti.Applications.App app) {
++            switch (app.id) {
++                case "org.gnome.DiskUtility": return "Диски GNOME";
++                case "org.plafon.Diski": return "Диски Niti";
++                case "kitty": return "Терминал kitty";
++            }
++            return app.name;
++        }
++
++        internal static void style_label (Gtk.Label label) {
++            label.wrap = true;
++            label.wrap_mode = Pango.WrapMode.WORD_CHAR;
++            label.justify = Gtk.Justification.CENTER;
++            label.xalign = 0.5f;
++            label.yalign = 0.0f;
++            label.max_width_chars = 14;
++            label.height_request = 38;
++            label.ellipsize = Pango.EllipsizeMode.NONE;
++        }
++
++        internal void fit (int width, int height) {
++            if (m.config.grid.mode == "auto") {
++                m.columns = ((width - 8) / 178).clamp (1, 7);
++                m.rows = ((height - 4) / 130).clamp (1, 4);
++                if (m.config.grid.icon_size_mode != "fixed")
++                    m.icon_size = ((height - 8) / m.rows - 77).clamp (44, 84);
++            }
++            gap = width < 800 ? 10 : 20;
++            cell_width = int.min (176, (width - 8 - gap * (m.columns - 1)) / m.columns).clamp (90, 176);
++            m.icon_size = int.min (m.icon_size, int.min (cell_width - 18,
++                int.max (20, (height - 4) / m.rows - 76)));
++            int line = (cell_width + gap) * m.columns - gap;
++            header.width_request = line;
++            pins.column_spacing = (uint) gap;
++            pin_size = int.min (64, m.icon_size);
++            hint.visible = line >= 530;
++        }
++
++        internal void defer_rebuild () {
++            if (pending != 0 || !m.built) return;
++            pending = GLib.Idle.add (() => {
++                pending = 0;
++                m.builder.rebuild_pages ();
++                if (m.visible) m.search_entry.grab_focus ();
++                return Source.REMOVE;
++            });
++        }
++
++        internal void rebuild () {
++            on_pins = false;
++            while (pins.get_first_child () != null) pins.remove (pins.get_first_child ());
++            var seen = new HashTable<string,bool> (str_hash, str_equal);
++            foreach (unowned Niti.Applications.App app in m.apps_svc.get_launcher_pinned ()) {
++                var item = m.find_app (app.id);
++                if (item == null || seen.contains (app.id)) continue;
++                seen[app.id] = true;
++                pins.append (m.builder.make_item (item, true));
++            }
++            var n = uint.max (1, seen.size ());
++            pins.min_children_per_line = 1;
++            pins.max_children_per_line = n;
++            pins.min_children_per_line = n;
++            strip.visible = seen.size () != 0;
++            prev.visible = next.visible = seen.size () > (uint)m.columns;
++            if (scroll_after != 0) { GLib.Source.remove (scroll_after); scroll_after = 0; }
++            if (m.visible && shown_count > 0 && seen.size () > shown_count && next.visible) {
++                scroll_after = GLib.Timeout.add (80, () => {
++                    scroll_after = 0;
++                    strip.hadjustment.value = strip.hadjustment.upper;
++                    return Source.REMOVE;
++                });
++            }
++            shown_count = seen.size ();
++            hint.label = seen.size () == 0 ? "Ctrl + D    Добавить приложение" : "Ctrl + D    Закрепить или убрать";
++            caption.label = "Приложения";
++            header.visible = m.search_entry.text.strip () == "";
++        }
++
++        internal void toggle (string id) {
++            if (m.find_app (id) == null) return;
++            if (!m.apps_svc.toggle_launcher_pinned (id)) m.actions.show_pinned_full_alert ();
++        }
++
++        internal Gtk.Button star (string id) {
++            bool pinned = m.apps_svc.is_launcher_pinned (id);
++            var b = new Gtk.Button.from_icon_name (pinned ? "starred-symbolic" : "non-starred-symbolic") {
++                halign = Gtk.Align.END, valign = Gtk.Align.START, focusable = false };
++            b.add_css_class ("ok-star");
++            if (pinned) b.add_css_class ("pinned");
++            b.tooltip_text = pinned ? "Убрать из избранного" : "Добавить в избранное";
++            b.update_property (Gtk.AccessibleProperty.LABEL, b.tooltip_text, -1);
++            var weak_lib = GLib.WeakRef (this);
++            b.clicked.connect (() => {
++                var lib = weak_lib.get () as Library;
++                if (lib != null) lib.toggle (id);
++            });
++            return b;
++        }
++
++        internal bool key (uint k, Gdk.ModifierType mods) {
++            if (m.folder_view.folder_dialogs.length () > 0) return false;
++            if ((mods & Gdk.ModifierType.CONTROL_MASK) != 0 &&
++                (k == Gdk.Key.d || k == Gdk.Key.D || k == Gdk.Key.Cyrillic_ve || k == Gdk.Key.Cyrillic_VE)) {
++                var child = m.selected_child ();
++                if (child != null) toggle (child.get_name ());
++                return true;
++            }
++            if (m.searching || !strip.visible || !header.visible) return false;
++            int count = Module.flow_count (pins);
++            if (count == 0) return false;
++            var page = m.pages.nth_data ((uint)m.page_controller.current_page);
++            if (page == null) return false;
++            var focused = m.selected_child ();
++            int pos = focused != null ? focused.get_index () : 0;
++            bool tab = k == Gdk.Key.Tab || k == Gdk.Key.ISO_Left_Tab;
++            if (!on_pins && (tab || (k == Gdk.Key.Up && pos < m.columns) ||
++                (Module.flow_count (page) == 0 && (k == Gdk.Key.Down || k == Gdk.Key.Return)))) {
++                on_pins = true;
++                page.unselect_all ();
++                select_pin (int.min (count-1,pos));
++                if (k == Gdk.Key.Return) m.search_view.activate_selection ();
++                return true;
++            }
++            if (!on_pins) return false;
++            if (tab || k == Gdk.Key.Down) {
++                if (Module.flow_count (page) == 0) return true;
++                pins.unselect_all ();
++                on_pins = false;
++                var next = page.get_child_at_index (int.min (pos % m.columns, Module.flow_count (page)-1));
++                if (next != null) { page.select_child (next); next.grab_focus (); }
++                return true;
++            }
++            if (k == Gdk.Key.Left || k == Gdk.Key.Right) {
++                select_pin ((count + pos + (k == Gdk.Key.Left ? -1 : 1)) % count);
++                return true;
++            }
++            if (k == Gdk.Key.Home || k == Gdk.Key.End) {
++                select_pin (k == Gdk.Key.Home ? 0 : count-1);
++                return true;
++            }
++            return k == Gdk.Key.Up;
++        }
++
++        private void select_pin (int pos) {
++            var child = pins.get_child_at_index (pos);
++            if (child == null) return;
++            pins.select_child (child);
++            child.grab_focus ();
++            var adj = strip.hadjustment;
++            double x = pos * (cell_width + gap);
++            adj.clamp_page (x, x + cell_width);
++        }
++
++        public override void dispose () {
++            if (scroll_after != 0) { Source.remove (scroll_after); scroll_after = 0; }
++            if (pin_id != 0) { m.apps_svc.disconnect (pin_id); pin_id = 0; }
++            if (pending != 0) { Source.remove (pending); pending = 0; }
++            base.dispose ();
++        }
++    }
++}
+diff --git a/modules/launcher/appgrid/cli.vala b/modules/launcher/appgrid/cli.vala
+index 5e76626..38b11b8 100644
+--- a/modules/launcher/appgrid/cli.vala
++++ b/modules/launcher/appgrid/cli.vala
+@@ -47,6 +47,11 @@ namespace Niti.AppGrid {
+             b.begin_object ();
+             b.set_member_name ("visible"); b.add_boolean_value (m.visible);
+             b.set_member_name ("page"); b.add_int_value (m.page_controller.current_page);
++            b.set_member_name ("favorites");
++            b.begin_array ();
++            foreach (unowned Niti.Applications.App app in m.apps_svc.get_launcher_pinned ())
++                if (m.find_app (app.id) != null) b.add_string_value (app.id);
++            b.end_array ();
+             b.set_member_name ("pages");
+             b.begin_array ();
+             foreach (AppGridPage page in m.builder.layout_pages ()) {
+diff --git a/modules/launcher/appgrid/drop.vala b/modules/launcher/appgrid/drop.vala
+index eac4fd8..eef5ea7 100644
+--- a/modules/launcher/appgrid/drop.vala
++++ b/modules/launcher/appgrid/drop.vala
+@@ -265,7 +265,7 @@ namespace Niti.AppGrid {
+         }
+         internal void materialize_layout () {
+             if (m.config.pages.length == 0 || m.sort_mode != "custom") {
+-                m.config.pages = m.builder.layout_pages ();
++                m.config.pages = m.builder.layout_pages (true);
+                 m.sort_mode = "custom";
+                 m.config.sort_mode = "custom";
+             }
+diff --git a/modules/launcher/appgrid/pages.vala b/modules/launcher/appgrid/pages.vala
+index cb66ce0..613ae65 100644
+--- a/modules/launcher/appgrid/pages.vala
++++ b/modules/launcher/appgrid/pages.vala
+@@ -17,12 +17,13 @@ namespace Niti.AppGrid {
+             next[pages.length] = page;
+             pages = next;
+         }
+-        internal AppGridPage[] layout_pages () { if (m.sort_mode != "custom" || m.config.pages.length == 0) {
++        internal AppGridPage[] layout_pages (bool include_pins = false) { if (m.sort_mode != "custom" || m.config.pages.length == 0) {
+                 int per_page = int.max (1, m.columns * m.rows);
+                 AppGridPage[] result = {};
+                 var current = new AppGridPage ();
+                 int count = 0;
+                 foreach (string id in m.alphabetical_entries ()) {
++                    if (!include_pins && m.apps_svc.is_launcher_pinned (id) && m.folders.folder_for_app (id) == null) continue;
+                     current.add (id);
+                     count++;
+                     if (count == per_page) {
+@@ -33,16 +34,31 @@ namespace Niti.AppGrid {
+                 }
+                 if (count > 0) append_page (ref result, current);
+                 return result;
+-            } var values = new AppGridApplication[m.all_apps.length ()]; int i = 0; foreach (unowned Niti.Applications.App app in m.all_apps) values[i++] = new AppGridApplication (app.id, app.categories); return m.model.layout (values, int.max (1, m.columns * m.rows)); }
+-        internal Gtk.FlowBoxChild make_item (Niti.Applications.App app) {
++            }
++            var layout = m.model.layout (m.model_applications (), int.max (1, m.columns * m.rows));
++            if (include_pins) return layout;
++            // Filter a copy only. Never serialize visual filtering to appgrid.json.
++            AppGridPage[] visible = {};
++            foreach (AppGridPage stored in layout) {
++                var page = new AppGridPage ();
++                foreach (string id in stored.items) {
++                    if (m.apps_svc.is_launcher_pinned (id) && m.folders.folder_for_app (id) == null) continue;
++                    page.add (id);
++                }
++                if (page.items.length > 0) append_page (ref visible, page);
++            }
++            return visible;
++        }
++        internal Gtk.FlowBoxChild make_item (Niti.Applications.App app, bool pin = false) {
++            int px = pin ? m.library.pin_size : m.icon_size;
+             var box = new Gtk.Box (Gtk.Orientation.VERTICAL, BASE_PADDING);
+             box.add_css_class ("appgrid-item");
+             if (!m.config.show_labels) box.add_css_class ("appgrid-no-labels");
+             box.valign = Gtk.Align.CENTER;
+             box.halign = Gtk.Align.CENTER;
+-            box.set_size_request (AppGridLayout.cell_width (m.icon_size), AppGridLayout.cell_height (m.icon_size, m.config.show_labels));
++            box.set_size_request (m.library.cell_width, px + (m.config.show_labels ? 58 : 18));
+             var image = new Gtk.Image ();
+-            image.pixel_size = m.icon_size;
++            image.pixel_size = px;
+             image.add_css_class ("appgrid-icon");
+             if (!m.config.show_labels) { image.vexpand = true; image.valign = Gtk.Align.CENTER; }
+             unowned Gdk.Texture? cached = m.textures.lookup (m.icons.texture_key (app.id));
+@@ -55,12 +71,9 @@ namespace Niti.AppGrid {
+                 m.icons.queue_icon (app, image);
+             }
+             box.append (image);
+-            var label = new Gtk.Label (app.name);
++            var label = new Gtk.Label (Library.title (app));
+             label.add_css_class ("appgrid-name");
+-            label.wrap = false;
+-            label.ellipsize = Pango.EllipsizeMode.END;
+-            label.max_width_chars = 1;
+-            label.justify = Gtk.Justification.CENTER;
++            Library.style_label (label);
+             label.visible = m.config.show_labels;
+             box.append (label);
+             var running_dot = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
+@@ -72,23 +85,7 @@ namespace Niti.AppGrid {
+             if (dead) image.add_css_class ("appgrid-dead-icon");
+             var overlay = new Gtk.Overlay ();
+             overlay.set_child (box);
+-            var expanded = new Gtk.Label (app.name);
+-            expanded.add_css_class ("appgrid-name-expanded");
+-            expanded.wrap = true;
+-            expanded.wrap_mode = Pango.WrapMode.WORD_CHAR;
+-            expanded.ellipsize = Pango.EllipsizeMode.NONE;
+-            expanded.max_width_chars = 14;
+-            expanded.justify = Gtk.Justification.CENTER;
+-            expanded.halign = Gtk.Align.FILL;
+-            expanded.valign = Gtk.Align.START;
+-            expanded.margin_top = m.icon_size + BASE_PADDING * 3;
+-            expanded.margin_start = 4;
+-            expanded.margin_end = 4;
+-            expanded.add_css_class ("collapsed");
+-            expanded.can_target = false;
+-            expanded.visible = m.config.show_labels;
+-            overlay.add_overlay (expanded);
+-            overlay.set_clip_overlay (expanded, false);
++            if (!dead) overlay.add_overlay (m.library.star (app.id));
+             if (dead) {
+                 var badge = new Gtk.Image.from_icon_name ("dialog-warning-symbolic");
+                 badge.add_css_class ("appgrid-dead-badge");
+@@ -97,51 +94,16 @@ namespace Niti.AppGrid {
+                 badge.can_target = false;
+                 overlay.add_overlay (badge);
+             }
+-            var weak_self = GLib.WeakRef (this);
+-            var weak_label_ref = GLib.WeakRef (label);
+-            var weak_expanded_ref = GLib.WeakRef (expanded);
+-            var item_motion = new Gtk.EventControllerMotion ();
+-            item_motion.enter.connect ((x, y) => {
+-                var weak_expanded = weak_expanded_ref.get () as Gtk.Label;
+-                var weak_label = weak_label_ref.get () as Gtk.Label;
+-                var self = weak_self.get () as PageBuilder;
+-                if (self == null || weak_label == null || weak_expanded == null) return;
+-                if (!weak_label.get_layout ().is_ellipsized ()) return;
+-                weak_expanded.remove_css_class ("collapsed");
+-                weak_label.add_css_class ("appgrid-name-hidden");
+-            });
+-            item_motion.leave.connect (() => {
+-                var weak_expanded = weak_expanded_ref.get () as Gtk.Label;
+-                var weak_label = weak_label_ref.get () as Gtk.Label;
+-                if (weak_expanded != null) weak_expanded.add_css_class ("collapsed");
+-                if (weak_label != null) weak_label.remove_css_class ("appgrid-name-hidden");
+-            });
+-            box.add_controller (item_motion);
+-            var item_focus = new Gtk.EventControllerFocus ();
+-            item_focus.enter.connect (() => {
+-                var weak_expanded = weak_expanded_ref.get () as Gtk.Label;
+-                var weak_label = weak_label_ref.get () as Gtk.Label;
+-                var self = weak_self.get () as PageBuilder;
+-                if (self == null || weak_label == null || weak_expanded == null) return;
+-                if (!weak_label.get_layout ().is_ellipsized ()) return;
+-                weak_expanded.remove_css_class ("collapsed");
+-                weak_label.add_css_class ("appgrid-name-hidden");
+-            });
+-            item_focus.leave.connect (() => {
+-                var weak_expanded = weak_expanded_ref.get () as Gtk.Label;
+-                var weak_label = weak_label_ref.get () as Gtk.Label;
+-                if (weak_expanded != null) weak_expanded.add_css_class ("collapsed");
+-                if (weak_label != null) weak_label.remove_css_class ("appgrid-name-hidden");
+-            });
+-            box.add_controller (item_focus);
+             var child = new AppGridTile ();
+             child.set_child (overlay);
+             child.set_name (app.id);
+-            child.tooltip_text = app.name;
++            child.update_property (Gtk.AccessibleProperty.LABEL, Library.title (app), -1);
+             if (dead) child.tooltip_text = app.name + "\nПрограмма не найдена";
+             m.menus.add_app_context_menu (child, app);
+-            m.drag.add_drag_source (child, app.id, "");
+-            m.drop.add_drop_target (child, app.id);
++            if (!pin) {
++                m.drag.add_drag_source (child, app.id, "");
++                m.drop.add_drop_target (child, app.id);
++            }
+             return child;
+         }
+         internal void rebuild_pages () {
+@@ -161,6 +123,7 @@ namespace Niti.AppGrid {
+             m.pages = new GLib.List<Gtk.FlowBox> ();
+             while (m.indicators.get_first_child () != null) m.indicators.remove (m.indicators.get_first_child ());
+             update_grid_mode_for_size ();
++            m.library.rebuild ();
+             AppGridPage[] layout = layout_pages ();
+             int index = 0;
+             var added_folders = new GLib.HashTable<string, bool> (str_hash, str_equal);
+@@ -209,14 +172,6 @@ namespace Niti.AppGrid {
+             m.page_adjustment.value = m.page_controller.adjustment;
+             m.paging.update_page_train_size ();
+             m.paging.set_page (m.page_controller.current_page);
+-            if (m.sort_mode == "custom") {
+-                m.config.pages = layout;
+-                try {
+-                    m.config.save_layout (m.config_path ());
+-                } catch (AppGridConfigError e) {
+-                    warning ("AppGrid save: %s", e.message);
+-                }
+-            }
+             m.icons.start_icon_loader ();
+             m.actions.update_running ();
+             if (m.search_entry.text.strip () != "") m.search_view.filter_apps ();
+@@ -239,30 +194,27 @@ namespace Niti.AppGrid {
+             m.columns = last_layout.columns;
+             m.rows = last_layout.rows;
+             m.icon_size = last_layout.icon_size;
++            m.library.fit (width, height);
+         }
+         internal void apply_layout_geometry (Gtk.FlowBox flow) {
+             int width, height;
+             viewport_size (out width, out height);
+-            int cell_width = AppGridLayout.cell_width (m.icon_size);
+-            int cell_height = AppGridLayout.cell_height (m.icon_size, m.config.show_labels);
+             flow.min_children_per_line = (uint) m.columns;
+             flow.max_children_per_line = (uint) m.columns;
+-            flow.column_spacing = AppGridLayout.spacing_for (width - PAGE_PADDING_START - PAGE_PADDING_END,
+-                m.columns, cell_width);
+-            flow.row_spacing = AppGridLayout.spacing_for (height - PAGE_PADDING_TOP - PAGE_PADDING_BOTTOM,
+-                m.rows, cell_height);
++            flow.column_spacing = (uint)m.library.gap;
++            flow.row_spacing = 8;
+             flow.halign = Gtk.Align.CENTER;
+-            flow.valign = Gtk.Align.CENTER;
+-            flow.margin_top = PAGE_PADDING_TOP + m.search_view.search_reserve ();
+-            flow.margin_bottom = PAGE_PADDING_BOTTOM;
+-            flow.margin_start = PAGE_PADDING_START;
+-            flow.margin_end = PAGE_PADDING_END;
++            flow.valign = Gtk.Align.START;
++            flow.margin_top = 0;
++            flow.margin_bottom = 0;
++            flow.margin_start = 0;
++            flow.margin_end = 0;
+         }
+         public void on_viewport_resized (int width, int height) {
+             if (m.visible) m.search_view.place_search_block ();
+-            int old_columns = m.columns, old_rows = m.rows, old_icon = m.icon_size;
++            int old_columns = m.columns, old_rows = m.rows, old_icon = m.icon_size, old_width = m.library.cell_width;
+             update_grid_mode_for_size ();
+-            if (old_columns != m.columns || old_rows != m.rows || old_icon != m.icon_size) {
++            if (old_columns != m.columns || old_rows != m.rows || old_icon != m.icon_size || old_width != m.library.cell_width) {
+                 if (m.relayout_idle_id != 0) return;
+                 var weak_self = GLib.WeakRef (this);
+                 m.relayout_idle_id = GLib.Idle.add (() => {
+diff --git a/modules/launcher/appgrid/paging.vala b/modules/launcher/appgrid/paging.vala
+index f023813..4eed5df 100644
+--- a/modules/launcher/appgrid/paging.vala
++++ b/modules/launcher/appgrid/paging.vala
+@@ -57,9 +57,9 @@ namespace Niti.AppGrid {
+             }
+             foreach (unowned Gtk.FlowBox flow in m.pages) {
+                 flow.height_request = nat;
+-                flow.valign = Gtk.Align.CENTER;
+-                flow.margin_top = PAGE_PADDING_TOP + m.search_view.search_reserve ();
+-                flow.margin_bottom = PAGE_PADDING_BOTTOM;
++                flow.valign = Gtk.Align.START;
++                flow.margin_top = 0;
++                flow.margin_bottom = 0;
+             }
+             update_page_train_position (m.page_controller.adjustment);
+         }
+diff --git a/modules/launcher/appgrid/search-view.vala b/modules/launcher/appgrid/search-view.vala
+index fc3dca9..5ecd2a9 100644
+--- a/modules/launcher/appgrid/search-view.vala
++++ b/modules/launcher/appgrid/search-view.vala
+@@ -11,36 +11,8 @@ namespace Niti.AppGrid {
+         public SearchView (Module module) { m = module; }
+ 
+         public void place_search_block () {
+-            if (place_id != 0) GLib.Source.remove (place_id);
+-            int attempts = 0;
+-            place_id = GLib.Timeout.add (16, () => {
+-                if (++attempts > 180) { place_id = 0; return GLib.Source.REMOVE; }
+-                unowned Gtk.FlowBox? flow = m.pages.nth_data ((uint) m.page_controller.current_page);
+-                if (flow == null || !m.win.get_mapped ()) return GLib.Source.CONTINUE;
+-
+-                Gtk.Widget? first_tile = m.icons.first_image (flow.get_first_child ());
+-                if (first_tile == null) return GLib.Source.CONTINUE;
+-                Graphene.Rect bounds;
+-                if (!m.untransformed_top (first_tile, out bounds) || bounds.size.height <= 0) return GLib.Source.CONTINUE;
+-                int min, block_h;
+-                m.search_block.measure (Gtk.Orientation.VERTICAL, -1, out min, out block_h, null, null);
+-
+-                int grid_top = (int) bounds.origin.y;
+-                var image = first_tile as Gtk.Image;
+-                if (image != null && image.pixel_size > 0)
+-                    grid_top += int.max (0, ((int) bounds.size.height - image.pixel_size) / 2);
+-
+-                const int PINNED_PANEL_H = 66;
+-                int full_h = block_h + PINNED_PANEL_H + m.search_block.spacing;
+-                int top = int.max (Module.PANEL_CLEARANCE + 8, (Module.PANEL_CLEARANCE + grid_top) / 2 - full_h / 2);
+-                m.search_block.margin_top = top;
+-                Graphene.Rect row_bounds = Graphene.Rect.zero ();
+-                unowned Gtk.Widget? first_child = flow.get_first_child ();
+-                if (first_child != null && first_child.compute_bounds (m.page_view, out row_bounds))
+-                    results_top = int.max (PAGE_PADDING_TOP, (int) row_bounds.origin.y);
+-                place_id = 0;
+-                return GLib.Source.REMOVE;
+-            });
++            // The search line and favorites now participate in the box layout.
++            m.search_block.margin_top = 0;
+         }
+         public void center_search_results () {
+             uint count = 0;
+@@ -54,18 +26,19 @@ namespace Niti.AppGrid {
+             m.search_flow.min_children_per_line = per_line;
+             m.search_flow.max_children_per_line = per_line;
+             m.search_flow.halign = Gtk.Align.CENTER;
+-            m.search_flow.valign = fits ? Gtk.Align.CENTER : Gtk.Align.START;
++            m.search_flow.valign = Gtk.Align.START;
+             if (!fits && results_top > 0) m.search_flow.margin_top = results_top;
+         }
+-        public int search_reserve () {
+-            int min, nat;
+-            m.search_block.measure (Gtk.Orientation.VERTICAL, -1, out min, out nat, null, null);
+-            return Module.PANEL_CLEARANCE + 8 + nat + BASE_PADDING * 2;
+-        }
++        public int search_reserve () { return 0; }
+         public void filter_apps () {
+             if (!m.built) return;
+             if (bazaar_cancellable != null) { bazaar_cancellable.cancel (); bazaar_cancellable = null; }
+             string query = m.search_entry.text.strip ();
++            m.library.header.visible = query == "";
++            if (query != "") {
++                m.library.on_pins = false;
++                m.library.pins.unselect_all ();
++            }
+             if (query != "") Niti.DiagEvents.record ("search.rebuild");
+             if (query == "") {
+                 m.searching = false;
+@@ -86,7 +59,13 @@ namespace Niti.AppGrid {
+             foreach (unowned Niti.Applications.App app in m.all_apps) shown.insert (app.id, true);
+             int local_count = 0;
+             foreach (unowned Niti.Applications.App app in m.apps_svc.search (query)) {
+-                if (shown.contains (app.id)) { m.search_flow.append (m.builder.make_item (app)); local_count++; }
++                if (shown.remove (app.id)) { m.search_flow.append (m.builder.make_item (app)); local_count++; }
++            }
++            foreach (unowned Niti.Applications.App app in m.all_apps) {
++                if (shown.contains (app.id) && Library.title (app).casefold ().contains (query.casefold ())) {
++                    m.search_flow.append (m.builder.make_item (app));
++                    local_count++;
++                }
+             }
+             center_search_results ();
+             unowned Gtk.FlowBoxChild? first = m.search_flow.get_child_at_index (0);
+@@ -148,8 +127,8 @@ namespace Niti.AppGrid {
+             var label = new Gtk.Label (meta.name);
+             label.add_css_class ("appgrid-name");
+             label.wrap = false;
+-            label.ellipsize = Pango.EllipsizeMode.END;
+-            label.max_width_chars = 1;
++            Library.style_label (label);
++            label.max_width_chars = 14;
+             label.justify = Gtk.Justification.CENTER;
+             label.visible = m.config.show_labels;
+             box.append (label);
+diff --git a/modules/launcher/appgrid/window.vala b/modules/launcher/appgrid/window.vala
+index 4c6e607..a08f54f 100644
+--- a/modules/launcher/appgrid/window.vala
++++ b/modules/launcher/appgrid/window.vala
+@@ -56,6 +56,10 @@ namespace Niti.AppGrid {
+             m.search_block.geometry_changed.connect (() => { var self = weak_self.get () as WindowBuilder; if (self != null && self.m.visible) self.m.search_view.place_search_block (); });
+             m.search_block.valign = Gtk.Align.START;
+             m.search_entry = m.search_block.entry;
++            m.search_entry.placeholder_text = "Поиск приложений…";
++            m.search_entry.width_chars = 18;
++            inner.append (m.search_block);
++            m.library = new Library (m, inner);
+ 
+             m.search_changed_id = m.search_entry.changed.connect (() => {
+                 var self = weak_self.get () as WindowBuilder;
+@@ -218,9 +222,10 @@ namespace Niti.AppGrid {
+             dash_root.add_overlay (m.dash_slot);
+             m.win.content = dash_root;
+ 
+-            m.folder_host.add_overlay (m.search_block);
++
+             var keys = new Gtk.EventControllerKey (); keys.set_propagation_phase (Gtk.PropagationPhase.CAPTURE);
+             keys.key_pressed.connect ((keyval, keycode, state) => { var self = weak_self.get () as WindowBuilder; if (self == null) return false;
++                if (self.m.library.key (keyval, state)) return true;
+                 if (self.m.searching && (keyval == Gdk.Key.Home || keyval == Gdk.Key.End)) return false;
+                 if (self.m.searching) {
+                     var action = AppGridLayout.search_action (self.m.search_view.search_key (keyval, state), self.m.search_view.search_has_results ());
+diff --git a/modules/launcher/launcher.vala b/modules/launcher/launcher.vala
+index fd6f900..94b3846 100644
+--- a/modules/launcher/launcher.vala
++++ b/modules/launcher/launcher.vala
+@@ -359,6 +359,7 @@ namespace Niti.Launcher {
+         }
+ 
+         private void on_text_changed () {
++            block.filtering ();
+             if (debounce_id != 0) GLib.Source.remove (debounce_id);
+             debounce_id = GLib.Timeout.add (SEARCH_DELAY_MS, () => {
+                 debounce_id = 0;
+@@ -468,8 +469,7 @@ namespace Niti.Launcher {
+             var label = new Gtk.Label (null);
+             label.set_markup (Niti.Search.highlight (meta.name, tile_terms));
+             label.add_css_class ("search-tile-label");
+-            label.ellipsize = Pango.EllipsizeMode.END;
+-            label.max_width_chars = 11;
++            Niti.AppGrid.Library.style_label (label);
+             label.width_chars = 11;
+             tile.append (label);
+             tile.tooltip_text = meta.description != "" ? meta.name + "\n" + meta.description : meta.name;
+diff --git a/modules/launcher/search-block.vala b/modules/launcher/search-block.vala
+index dfafc39..acac55a 100644
+--- a/modules/launcher/search-block.vala
++++ b/modules/launcher/search-block.vala
+@@ -62,6 +62,9 @@ namespace Niti.Launcher {
+             update_panel_visibility ();
+         }
+ 
++        public void filtering () {
++            update_panel_visibility ();
++        }
+         public void set_drag_hint (bool on) {
+             pinned.set_drag_hint (on);
+         }
+@@ -90,7 +93,7 @@ namespace Niti.Launcher {
+ 
+         private void update_panel_visibility () {
+             bool was_visible = pinned_panel.visible;
+-            pinned_panel.visible = with_pinned && (!pinned.is_empty || pinned.hint_visible);
++            pinned_panel.visible = with_pinned && (pinned.hint_visible || (!pinned.is_empty && entry.text.strip () == ""));
+             if (was_visible != pinned_panel.visible) geometry_changed ();
+         }
+ 
+diff --git a/modules/launcher/search.vala b/modules/launcher/search.vala
+index c6db08d..9623c91 100644
+--- a/modules/launcher/search.vala
++++ b/modules/launcher/search.vala
+@@ -94,7 +94,7 @@ namespace Niti.Search {
+                 if (a == null) continue;
+                 var meta = new ResultMeta ();
+                 meta.id = app_id;
+-                meta.name = a.name;
++                meta.name = Niti.AppGrid.Library.title (a);
+                 meta.description = a.comment;
+                 meta.icon = icon_from_name (a.icon != "" ? a.icon : a.id);
+                 metas += meta;
+diff --git a/services/applications/niti-applications.vala b/services/applications/niti-applications.vala
+index a81a83a..4d14efa 100644
+--- a/services/applications/niti-applications.vala
++++ b/services/applications/niti-applications.vala
+@@ -508,8 +508,28 @@ namespace Niti.Applications {
+             publish_launcher_pinned ();
+         }
+ 
++        private FileMonitor? pinned_monitor;
++        private uint pinned_reload;
+         public Service () {
+             watch_dirs ();
++            // The search panel and the grid are separate processes. The Niti
++            // store uses an atomic rename, so watch its directory, not the inode.
++            var file = File.new_for_path (pinned_path ());
++            try {
++                pinned_monitor = file.get_parent ().monitor_directory (FileMonitorFlags.WATCH_MOVES, null);
++                var weak_service = WeakRef (this);
++                pinned_monitor.changed.connect ((changed, other, e) => {
++                    var self = weak_service.get () as Service;
++                    if (self == null || self.disposed || (!file.equal (changed) &&
++                        (other == null || !file.equal (other)))) return;
++                    if (self.pinned_reload != 0) Source.remove (self.pinned_reload);
++                    self.pinned_reload = Timeout.add (95, () => {
++                        self.pinned_reload = 0;
++                        if (!self.disposed) self.load_launcher_pinned ();
++                        return Source.REMOVE;
++                    });
++                });
++            } catch (Error e) { warning ("Cannot watch launcher favorites: %s", e.message); }
+             load_apps_async ();
+         }
+ 
+@@ -806,6 +826,8 @@ namespace Niti.Applications {
+ 
+         public override void dispose () {
+             disposed = true;
++            if (pinned_reload != 0) { Source.remove (pinned_reload); pinned_reload = 0; }
++            if (pinned_monitor != null) { pinned_monitor.cancel (); pinned_monitor = null; }
+             if (rescan_timer_id != 0) {
+                 GLib.Source.remove (rescan_timer_id);
+                 rescan_timer_id = 0;
+@@ -939,6 +961,9 @@ namespace Niti.Applications {
+                     }
+                 });
+                 bool trimmed = ids.length != arr.get_length ();
++                bool same = ids.length == launcher_pinned_ids.length;
++                for (int i = 0; same && i < ids.length; i++) same = ids[i] == launcher_pinned_ids[i];
++                if (same && !trimmed) return;
+                 launcher_pinned_ids = ids;
+                 publish_launcher_pinned ();
+                 if (trimmed) save_launcher_pinned ();

@@ -1,0 +1,354 @@
+diff --git a/data/style-morning.css b/data/style-morning.css
+index a463c94..0e91bf2 100644
+--- a/data/style-morning.css
++++ b/data/style-morning.css
+@@ -414,3 +414,85 @@ window.morning button.pill.ns-picked, window.morning button.pill.ns-picked:hover
+ 
+ window.morning .m-segbox { border-spacing: 6px; }
+ window.morning .m-segbox > togglebutton, window.morning .m-segbox > button { border-radius: 99px; padding: 6px 16px; min-height: 0; }
++
++/* Околица. Keep the same geometry as the Niri window frame. */
++window.morning button:not(.circular), window.morning button.pill,
++window.morning .m-segbox > button, window.morning entry, window.morning dropdown > button,
++window.morning .navigation-sidebar row, window.morning .card, window.morning .m-tile,
++window.morning .m-hero, window.morning .m-hero-card, window.morning .m-list,
++window.morning .m-stat, window.morning .m-app-row, window.morning .m-gesture,
++window.morning .luch-card, window.morning .luch-tile, window.morning .m-hero-tile,
++window.morning list.boxed-list, window.morning .boxed-list {
++    border-radius: 6px;
++    box-shadow: none;
++}
++window.morning button:not(.circular), window.morning list.boxed-list > row .title,
++window.morning .m-tt, window.morning .m-btn { font-weight: 500; }
++window.morning list.boxed-list > row { border-radius: 3px; }
++window.morning .m-page-title { font-family: Inter, sans-serif; font-weight: 550; font-size: 1.48em; }
++window.morning preferencesgroup label.heading, window.morning .tone-heading {
++    text-transform: none;
++    font-weight: 550;
++    font-size: 1.08em;
++    letter-spacing: 0;
++    opacity: 1;
++    color: @window_fg_color;
++}
++window.morning toggle-group { border-radius: 0; border-spacing: 6px; }
++window.morning toggle-group > toggle:nth-child(n) {
++    border-radius: 6px;
++    font-weight: 500;
++    font-size: 1em;
++    padding: 8px 14px;
++    color: alpha(@window_fg_color, 0.78);
++    background: transparent;
++}
++window.morning toggle-group > toggle:hover:not(:checked) { background: alpha(@window_fg_color, 0.055); }
++window.morning toggle-group > toggle:checked {
++    color: @window_fg_color;
++    background: alpha(@accent_color, 0.14);
++}
++window.morning .tone-grid > flowboxchild, window.morning .tone-options > flowboxchild {
++    background: transparent;
++    box-shadow: none;
++    border: none;
++    padding: 0;
++    margin: 0;
++    border-radius: 6px;
++}
++window.morning .tone-options button, window.morning .tone-grid button {
++    border: none;
++    border-radius: 6px;
++    box-shadow: none;
++    background: transparent;
++    color: @window_fg_color;
++    padding: 6px 12px;
++    font-weight: 500;
++    outline-offset: -2px;
++}
++window.morning .tone-grid button.tone-theme {
++    padding: 10px;
++    min-height: 28px;
++}
++window.morning .tone-grid .tone-theme label { font-size: 1.02em; }
++window.morning .tone-grid .tone-cover, window.morning .tone-colour {
++    border-radius: 6px;
++    background: @card_bg_color;
++}
++window.morning .tone-source .tone-options button { color: alpha(@window_fg_color, 0.73); }
++window.morning .tone-options button:hover, window.morning .tone-grid button:hover {
++    background: alpha(@window_fg_color, 0.055);
++    color: @window_fg_color;
++}
++window.morning .tone-options button:checked, window.morning .tone-grid button:checked {
++    background: alpha(@accent_color, 0.12);
++    color: @window_fg_color;
++}
++window.morning .tone-source .tone-options button:checked {
++    background: @accent_color;
++    color: #0d2b57;
++}
++window.morning .tone-grid .tone-check { opacity: 0; color: @accent_color; }
++window.morning .tone-grid button:checked .tone-check { opacity: 1; }
++window.morning .tone-options button:focus-visible, window.morning .tone-grid button:focus-visible,
++window.morning toggle-group > toggle:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; }
+diff --git a/src/pages/appearance/plugin.vala b/src/pages/appearance/plugin.vala
+index a1c6594..156aea4 100644
+--- a/src/pages/appearance/plugin.vala
++++ b/src/pages/appearance/plugin.vala
+@@ -514,12 +514,12 @@ namespace TunerNiriAppearance {
+                 window_body.append (apps_group);
+                 // Вкладка «Стиль» — одна прокручиваемая страница: оформление и палитра (Янтарь)
+                 var style_body = new Gtk.Box (Gtk.Orientation.VERTICAL, 24);
++                style_body.append (new YantarTab ());
+                 style_body.append (new StyleTab ());
+                 style_body.append (new LookTab ());
+-                style_body.append (new YantarTab ());
+                 var parts = new Gtk.Widget[] { style_body, body, fonts_body, window_body };
+                 string[] ids = { "look", "themes", "fonts", "window" };
+-                string[] names = { "Стиль", "Темы", "Шрифты", "Окно и меню" };
++                string[] names = { "Стиль", "GTK и значки", "Шрифты", "Окно и меню" };
+                 body.append (group);
+                 for (int i = 0; i < parts.length; i++) {
+                     Gtk.Widget page_w = new Gtk.ScrolledWindow () { child = new Adw.Clamp () { maximum_size = 920, child = parts[i] }, hscrollbar_policy = Gtk.PolicyType.NEVER };
+@@ -529,7 +529,12 @@ namespace TunerNiriAppearance {
+                 var switcher = new Adw.InlineViewSwitcher () { stack = stack, homogeneous = false,
+                     display_mode = Adw.InlineViewSwitcherDisplayMode.LABELS, halign = Gtk.Align.CENTER, margin_top = 12, margin_bottom = 6 };
+                 var tabs = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+-                tabs.append (switcher);
++                var header = new Adw.WrapBox () { child_spacing = 12, line_spacing = 4, margin_start = 12, margin_end = 12, margin_bottom = 8, margin_top = 6 };
++                var title = new Gtk.Label ("Внешний вид") { xalign = 0, hexpand = true };
++                title.add_css_class ("m-page-title");
++                header.append (title);
++                header.append (switcher);
++                tabs.append (new Adw.Clamp () { maximum_size = 1400, child = header });
+                 tabs.append (stack);
+                 page.set_property ("content", tabs);
+                 add_page (page);
+diff --git a/src/pages/appearance/yantar-tab.vala b/src/pages/appearance/yantar-tab.vala
+index ce20735..ab06c9b 100644
+--- a/src/pages/appearance/yantar-tab.vala
++++ b/src/pages/appearance/yantar-tab.vala
+@@ -24,6 +24,7 @@ namespace TunerNiriAppearance {
+         Gtk.Box source_box;
+         Gtk.Box wall_box;
+         Gtk.Box theme_box;
++        Gtk.Label source_title;
+         Gtk.Box color_box;
+         Gtk.Box swatches;
+         Gtk.Scale contrast_scale;
+@@ -87,6 +88,7 @@ namespace TunerNiriAppearance {
+         /* Ряд из взаимоисключающих кнопок; `on_pick` зовётся при выборе. */
+         Gtk.Widget choice_row (string key, string[] values, string[] labels, bool pills = false, owned PickFunc? on_pick = null) {
+             var fb = new Gtk.FlowBox () { selection_mode = Gtk.SelectionMode.NONE, max_children_per_line = 9, column_spacing = 6, row_spacing = 6, homogeneous = false, halign = Gtk.Align.START };
++            fb.add_css_class ("tone-options");
+             Gtk.ToggleButton? first = null;
+             for (int i = 0; i < values.length; i++) {
+                 string v = values[i];
+@@ -106,13 +108,19 @@ namespace TunerNiriAppearance {
+         delegate void PickFunc (string v);
+ 
+         Gtk.Widget build_source () {
+-            var group = new Adw.PreferencesGroup () { title = "Источник цвета" };
++            var group = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
++            group.add_css_class ("tone-source");
+             source_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
+             wall_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
+             theme_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
+             color_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
+             var seg = choice_row ("source", { "wall", "theme", "color" }, { "Из обоев", "Из темы", "Свой цвет" }, false, (v) => show_source (v));
+-            source_box.append (seg);
++            var heading = new Adw.WrapBox () { child_spacing = 12, line_spacing = 6 };
++            source_title = new Gtk.Label ("Источник цвета") { xalign = 0, hexpand = true };
++            source_title.add_css_class ("tone-heading");
++            heading.append (source_title);
++            heading.append (seg);
++            group.append (heading);
+ 
+             var wl = new Gtk.Label ("Цвета берутся из обоев и обновляются при их смене. Среди лучших цветов картинки выбирается по правилу ниже.") { wrap = true, xalign = 0 };
+             wl.add_css_class ("dim-label");
+@@ -121,10 +129,8 @@ namespace TunerNiriAppearance {
+                 { "Оценка Material", "Самый насыщенный", "Спокойный", "По яркости", "Тёмный", "Светлый" }, true));
+             source_box.append (wall_box);
+ 
+-            var themes = new Gtk.FlowBox () { selection_mode = Gtk.SelectionMode.NONE, max_children_per_line = 4, column_spacing = 8, row_spacing = 8, homogeneous = true };
+-            theme_box.append (themes);
+             source_box.append (theme_box);
+-            load_themes.begin (themes);
++            load_themes.begin (theme_box);
+ 
+             var entry = new Gtk.Entry () { text = cget ("color"), max_length = 7, width_chars = 9, halign = Gtk.Align.START };
+             entry.activate.connect ((o_) => {
+@@ -153,46 +159,112 @@ namespace TunerNiriAppearance {
+             show_source (cget ("source"));
+ 
+             swatches = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) { homogeneous = true, margin_top = 4 };
++            swatches.visible = cget ("source") == "color";
+             source_box.append (swatches);
+-            var holder = new Adw.PreferencesRow () { child = source_box, activatable = false };
+-            source_box.margin_top = source_box.margin_bottom = source_box.margin_start = source_box.margin_end = 12;
+-            group.add (holder);
++            group.append (source_box);
+             return group;
+         }
+ 
+         void show_source (string v) {
++            source_title.label = v == "theme" ? "Темы с обоями" : (v == "wall" ? "Цвета из обоев" : "Свой цвет");
++            if (swatches != null) swatches.visible = v == "color";
+             wall_box.visible = v == "wall";
+             theme_box.visible = v == "theme";
+             color_box.visible = v == "color";
+         }
+ 
+-        async void load_themes (Gtk.FlowBox grid) {
++        static Gtk.FlowBox gallery () {
++            var grid = new Gtk.FlowBox () { selection_mode = Gtk.SelectionMode.NONE,
++                max_children_per_line = 4, min_children_per_line = 1, homogeneous = true,
++                column_spacing = 12, row_spacing = 4 };
++            grid.add_css_class ("tone-grid");
++            return grid;
++        }
++
++        static Gtk.DrawingArea dots (Json.Object colors) {
++            string[] roles = { "surface", "primary", "secondary", "tertiary", "on_surface" };
++            Gdk.RGBA[] ink = new Gdk.RGBA[roles.length];
++            for (int i=0; i<roles.length; i++) {
++                var role = colors.get_object_member (roles[i]);
++                if (role != null) ink[i].parse (role.get_string_member_with_default ("dark", "#888888"));
++            }
++            var sw = new Gtk.DrawingArea () { width_request = 84, height_request = 16, halign = Gtk.Align.START, valign = Gtk.Align.CENTER };
++            sw.set_draw_func ((widget, cr, w, h) => {
++                for (int i=0; i<ink.length; i++) {
++                    cr.arc (7 + i * 17, h/2, 6, 0, 2*Math.PI);
++                    cr.set_source_rgba (ink[i].red, ink[i].green, ink[i].blue, 1);
++                    cr.fill_preserve ();
++                    cr.set_source_rgba (0.45, 0.48, 0.50, 0.30);
++                    cr.set_line_width (0.75);
++                    cr.stroke ();
++                }
++            });
++            return sw;
++        }
++
++        Gtk.ToggleButton theme_button (string id, string title, Json.Object colors, string? photo,
++                                       Gtk.ToggleButton? first) {
++            var cell = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 14);
++            if (photo != null) {
++                // Only the small, precomputed thumbnail enters the GTK texture cache.
++                var cover = new Gtk.Overlay () { width_request = 116, height_request = 68,
++                    overflow = Gtk.Overflow.HIDDEN, valign = Gtk.Align.CENTER };
++                cover.add_css_class ("tone-cover");
++                var image = new Gtk.Picture.for_filename (photo) { content_fit = Gtk.ContentFit.COVER };
++                cover.add_overlay (image);
++                cover.set_measure_overlay (image, false);
++                cell.append (cover);
++            }
++            var text = new Gtk.Box (Gtk.Orientation.VERTICAL, 8) { valign = Gtk.Align.CENTER, hexpand = true };
++            var label = new Gtk.Label (title) { xalign = 0, hexpand = true, ellipsize = Pango.EllipsizeMode.END };
++            text.append (label);
++            if (photo != null) text.append (dots (colors));
++            else cell.append (dots (colors));
++            cell.append (text);
++            var check = new Gtk.Image.from_icon_name ("object-select-symbolic") { pixel_size = 18 };
++            check.add_css_class ("tone-check");
++            cell.append (check);
++            var btn = new Gtk.ToggleButton () { child = cell, width_request = 278, tooltip_text = title };
++            btn.add_css_class ("tone-theme");
++            if (first != null) btn.group = first;
++            btn.active = cget ("theme") == id;
++            btn.toggled.connect ((b) => { if (((Gtk.ToggleButton)b).active) set_value ("theme", id); });
++            return btn;
++        }
++
++        async void load_themes (Gtk.Box host) {
++            var photos = gallery ();
++            var grid = gallery ();
++            var caption = new Gtk.Label ("Палитры") { xalign = 0, margin_top = 18, margin_bottom = 4 };
++            caption.add_css_class ("tone-heading");
++            host.append (photos);
++            host.append (caption);
++            host.append (grid);
++            var previews = Path.build_filename (Environment.get_user_data_dir (), "okolitsa-themes", "previews");
+             string? list = yield YantarCli.run ({ "theme", "list" });
+             if (list == null) return;
++            Gtk.ToggleButton? first = null;
+             foreach (var line in list.strip ().split ("\n")) {
+                 var f = line.split ("\t");
+                 if (f.length < 3) continue;
+                 string id = f[0], name = f[1];
+                 string? pj = yield YantarCli.run ({ "theme", id });
+-                var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0) { height_request = 28 };
+-                row.add_css_class ("card");
++                if (pj == null) continue;
+                 try {
+-                    var colors = Json.from_string (pj ?? "{}").get_object ().get_object_member ("colors");
+-                    string[] roles = { "primary", "secondary", "tertiary" };
+-                    foreach (var r in roles) {
+-                        var sw = new Gtk.DrawingArea () { hexpand = true };
+-                        var rgba = Gdk.RGBA ();
+-                        rgba.parse (colors.get_object_member (r).get_string_member ("dark"));
+-                        sw.set_draw_func ((a, cr, w, h) => { cr.set_source_rgba (rgba.red, rgba.green, rgba.blue, 1); cr.paint (); });
+-                        row.append (sw);
++                    var colors = Json.from_string (pj).get_object ().get_object_member ("colors");
++                    string? thumb = null;
++                    if (Regex.match_simple ("^[a-z0-9-]+$", id)) {
++                        var path = Path.build_filename (previews, id + ".png");
++                        if (FileUtils.test (path, FileTest.IS_REGULAR)) thumb = path;
+                     }
++                    var btn = theme_button (id, name, colors, thumb, first);
++                    if (first == null) first = btn;
++                    (thumb != null ? photos : grid).append (btn);
+                 } catch (Error e) { warning ("yantar theme %s: %s", id, e.message); }
+-                var cell = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) { margin_top = 8, margin_bottom = 8, margin_start = 8, margin_end = 8 };
+-                cell.append (row);
+-                cell.append (new Gtk.Label (name) { xalign = 0 });
+-                var btn = new Gtk.ToggleButton () { child = cell, active = cget ("theme") == id };
+-                btn.toggled.connect ((s_) => { if (((Gtk.ToggleButton) s_).active) set_value ("theme", id); });
+-                grid.append (btn);
++            }
++            if (photos.get_first_child () == null) {
++                photos.visible = caption.visible = false;
++                if (cget ("source") == "theme") source_title.label = "Палитры";
+             }
+             var add = new Gtk.Button.with_label ("+ Своя тема") { tooltip_text = "Сохранить текущий «Свой цвет» и схему как тему" };
+             add.add_css_class ("flat");
+@@ -200,9 +272,9 @@ namespace TunerNiriAppearance {
+                 string id = "moya-%d".printf ((int) (GLib.get_real_time () / 1000000 % 100000));
+                 YantarCli.run.begin ({ "theme", "save", id, "Моя тема", cget ("color"), cget ("scheme") }, (o, r) => {
+                     YantarCli.run.end (r);
+-                    var c = grid.get_first_child ();
+-                    while (c != null) { var n = c.get_next_sibling (); grid.remove (c); c = n; }
+-                    load_themes.begin (grid);
++                    var c = host.get_first_child ();
++                    while (c != null) { var n = c.get_next_sibling (); host.remove (c); c = n; }
++                    load_themes.begin (host);
+                 });
+             });
+             grid.append (add);
+@@ -259,7 +331,7 @@ namespace TunerNiriAppearance {
+         async void refresh_preview () {
+             if (swatches == null) return;
+             for (var c = swatches.get_first_child (); c != null; c = swatches.get_first_child ()) swatches.remove (c);
+-            if (cget ("source") == "wall") return;
++            if (cget ("source") != "color") return;
+             string? js = yield YantarCli.run ({ "resolve", "--mode", cget ("mode") == "light" ? "light" : "dark" });
+             if (js == null) return;
+             try {
+@@ -269,7 +341,8 @@ namespace TunerNiriAppearance {
+                     var rgba = Gdk.RGBA ();
+                     rgba.parse (colors.get_object_member (r).get_object_member ("default").get_string_member ("color"));
+                     var sw = new Gtk.DrawingArea () { height_request = 28 };
+-                    sw.add_css_class ("card");
++                    sw.add_css_class ("tone-colour");
++                    sw.overflow = Gtk.Overflow.HIDDEN;
+                     sw.set_draw_func ((a, cr, w, h) => { cr.set_source_rgba (rgba.red, rgba.green, rgba.blue, 1); cr.paint (); });
+                     sw.tooltip_text = r;
+                     swatches.append (sw);
+diff --git a/src/ui/morning.vala b/src/ui/morning.vala
+index efac255..8d92e66 100644
+--- a/src/ui/morning.vala
++++ b/src/ui/morning.vala
+@@ -11,7 +11,6 @@ namespace NitiSettings {
+             {"tuner-niri-net","Сеть","Подключения"},
+             {"tuner-niti-bluetooth","Bluetooth","Устройства рядом"},
+             {"tuner-niti-notifications","Уведомления","Показ и звук"},
+-            {"tuner-niri-appearance","Внешний вид","Тема, шрифты, цвет"},
+             {"tuner-niri-wallpapers","Обои","Фон рабочего стола"},
+             {"tuner-niri-layouts","Макеты окон","Создание, предпросмотр и применение раскладок"},
+             {"displays","Дисплеи","Разрешение, масштаб, расположение"},

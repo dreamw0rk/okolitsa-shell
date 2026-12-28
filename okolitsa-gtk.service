@@ -1,0 +1,6 @@
+[Unit]
+Description=Restore Okolitsa GTK style import
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/okolitsa-shell gtk-sync

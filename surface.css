@@ -1,0 +1,74 @@
+/* GTK 4 */
+window.background:not(.greeter):not(.morning) .boxed-list,
+window.background:not(.greeter):not(.morning) .card,
+window.background:not(.greeter):not(.morning) entry,
+window.background:not(.greeter):not(.morning) spinbutton,
+window.background:not(.greeter):not(.morning) button.text-button:not(.circular),
+window.background:not(.greeter):not(.morning) button.pill,
+window.background:not(.greeter):not(.morning) popover > contents,
+window.background:not(.greeter):not(.morning) .navigation-sidebar row,
+window.background:not(.greeter):not(.morning) .view row,
+window.background:not(.greeter):not(.morning) dialog sheet,
+window.background:not(.greeter):not(.morning) .m-card,
+window.background:not(.greeter):not(.morning) .m-pill,
+window.plate .card, window.plate .tile {
+  border-radius: 6px;
+}
+window.background:not(.greeter):not(.morning) .boxed-list {
+  box-shadow: inset 0 0 0 1px alpha(currentColor,.14);
+}
+window.background:not(.greeter):not(.morning) headerbar {
+  box-shadow: inset 0 -1px alpha(currentColor,.095);
+}
+window.background:not(.greeter):not(.morning) keycap,
+window.background:not(.greeter):not(.morning) .numeric,
+window.background:not(.greeter):not(.morning) .accelerator,
+window.plate .ttl {
+  font-family: "FiraCode Nerd Font Mono", "Fira Code", monospace;
+  font-weight: 500;
+  font-feature-settings: "tnum";
+}
+window.background:not(.greeter):not(.morning) popover modelbutton { min-height: 29px; border-radius: 5px; }
+window.background:not(.greeter):not(.morning) switch { border-radius: 6px; }
+window.background:not(.greeter):not(.morning) switch slider { border-radius: 4px; }
+/* LOCK */
+window.greeter .lock-clock-time, window.greeter .lock-clock-date {
+  font-family: "FiraCode Nerd Font Mono", "Fira Code", monospace;
+  font-feature-settings: "tnum";
+  text-shadow: none;
+  font-weight: 400;
+}
+window.greeter .lock-clock-time { letter-spacing: -.05em; }
+window.greeter .lock-clock-date { font-size: 18px; letter-spacing: 0; }
+window.greeter .lock-card, window.greeter .pw-field, window.greeter .pw-go,
+window.greeter .m-pill, window.greeter .lock-enter, window.greeter .lock-osk button {
+  border-radius: 6px;
+  box-shadow: none;
+}
+window.greeter .lock-card {
+  border: 1px solid #7997b0;
+  padding: 26px 32px;
+  background: #111d26;
+  color: #e6eef4;
+}
+window.greeter .lock-name { font-weight: 500; }
+window.greeter .lock-card .pw-field { min-height: 48px; padding: 4px 4px 4px 16px; }
+window.greeter .lock-card .pw-field:focus-within { border-color: #8ab4f8; }
+window.greeter .lock-card .pw-field.bad { border-color: #ff8a80; }
+window.greeter .lock-card .pw-go { min-height: 38px; min-width: 38px; }
+window.greeter .m-pill { font-size: 13px; font-weight: 500; }
+window.greeter .lock-hint { font-family: "FiraCode Nerd Font Mono", monospace; font-weight: 400; }
+window.greeter .lock-veil { background: linear-gradient(180deg,rgba(7,15,24,.55),rgba(7,15,24,.65)); }
+window.greeter:not(.lock-phone) .lock-veil + box { transform: translateY(-176px); }
+window.greeter button:focus-visible, window.greeter checkbutton:focus-visible {
+  outline: 2px solid #96c7ff;
+  outline-offset: 3px;
+}
+window.greeter .lock-card .pw-go:focus-visible {
+  outline-color: #111d26;
+  outline-offset: -4px;
+}
+window.greeter .lock-card .pw-field .password-entry placeholder {
+  opacity: 1;
+  color: #b8cbd8;
+}

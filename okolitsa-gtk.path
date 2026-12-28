@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep the Okolitsa GTK stylesheet attached when Niti regenerates its palette
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=%h/.config/gtk-4.0/gtk.css
+
+[Install]
+WantedBy=graphical-session.target

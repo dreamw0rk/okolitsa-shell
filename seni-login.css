@@ -1,0 +1,119 @@
+/* Styling lives only in the GTK profile of the Seni greeter.
+   Keep the sizes calculated by Seni.UiScale for each display mode. */
+@define-color okolitsa_login_bg #111d26;
+@define-color okolitsa_login_field #0c161e;
+@define-color okolitsa_login_text #ecf3f8;
+@define-color okolitsa_login_dim #b8cbd8;
+@define-color okolitsa_login_edge #658093;
+@define-color okolitsa_login_accent #96c7ff;
+@define-color okolitsa_login_selected #233e56;
+@define-color okolitsa_login_error #ffada8;
+
+window.greeter {
+  background: #101b25;
+  color: @okolitsa_login_text;
+  font-family: "Inter", "Adwaita Sans", sans-serif;
+}
+window.greeter .wallpaper { opacity: .62; transform: scale(1.08); }
+window.greeter .big-clock, window.greeter .big-date {
+  font-family: "FiraCode Nerd Font Mono", "Fira Code", monospace;
+  font-feature-settings: "tnum";
+  color: @okolitsa_login_text;
+  font-weight: 400;
+  text-shadow: none;
+  box-shadow: none;
+}
+window.greeter .big-clock { letter-spacing: -.045em; }
+window.greeter .big-date { letter-spacing: 0; }
+window.greeter .m-card, window.greeter .user-button, window.greeter popover contents,
+window.greeter .quick-settings-card {
+  background: @okolitsa_login_bg;
+  color: @okolitsa_login_text;
+  border: 1px solid @okolitsa_login_edge;
+  border-radius: 12px;
+  box-shadow: none;
+}
+window.greeter .m-name, window.greeter .user-button .user-name {
+  color: @okolitsa_login_text;
+  font-weight: 500;
+}
+window.greeter .m-sb, window.greeter .user-login { color: @okolitsa_login_dim; }
+window.greeter avatar {
+  background-color: @okolitsa_login_selected;
+  color: @okolitsa_login_text;
+  border: 1px solid @okolitsa_login_edge;
+  font-weight: 500;
+}
+window.greeter .pw-field, window.greeter .m-card > entry.password-entry {
+  background: @okolitsa_login_field;
+  border: 2px solid @okolitsa_login_edge;
+  color: @okolitsa_login_text;
+  border-radius: 10px;
+  box-shadow: none;
+}
+window.greeter .m-card > entry.password-entry { padding: 10px 14px; }
+window.greeter .pw-field:focus-within, window.greeter .m-card > entry.password-entry:focus-within {
+  border-color: @okolitsa_login_accent;
+}
+window.greeter .pw-field .password-entry {
+  color: @okolitsa_login_text;
+  caret-color: @okolitsa_login_accent;
+  font-weight: 400;
+}
+window.greeter .password-entry placeholder { opacity: 1; color: @okolitsa_login_dim; }
+window.greeter .pw-field image { color: @okolitsa_login_dim; }
+window.greeter .pw-field.bad, window.greeter .password-entry.error { border-color: @okolitsa_login_error; }
+window.greeter .status-label { color: @okolitsa_login_error; font-weight: 500; }
+window.greeter .pw-go, window.greeter button.suggested-action {
+  color: @okolitsa_login_field;
+  background: @okolitsa_login_accent;
+  border: none;
+  border-radius: 8px;
+  box-shadow: none;
+  font-weight: 500;
+}
+window.greeter .pw-go image { color: @okolitsa_login_field; }
+window.greeter .pw-go:hover, window.greeter button.suggested-action:hover { background: #bddfff; }
+window.greeter .pw-go:active, window.greeter button.suggested-action:active { background: #77afea; }
+window.greeter .brand-badge, window.greeter .m-chip, window.greeter .m-pill,
+window.greeter .corner-icon-button, window.greeter .pw-osk,
+window.greeter .m-tile, window.greeter .link-button, window.greeter .osk-key,
+window.greeter popover button.flat, window.greeter .quick-settings-card checkbutton {
+  border-radius: 10px;
+  font-weight: 400;
+  box-shadow: none;
+}
+window.greeter .brand-badge, window.greeter .m-chip, window.greeter .corner-icon-button,
+window.greeter .m-pill:not(.ok):not(.er):not(.on) {
+  background: rgba(12,22,30,.82);
+  color: @okolitsa_login_text;
+}
+window.greeter .m-pill.ok { background: #13352d; color: #88dfad; }
+window.greeter .m-pill.er { background: #472422; color: @okolitsa_login_error; }
+window.greeter .m-cap, window.greeter .m-chip label {
+  font-family: "FiraCode Nerd Font Mono", "Fira Code", monospace;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+window.greeter .m-cap { color: @okolitsa_login_dim; }
+window.greeter .link-button { color: @okolitsa_login_text; }
+window.greeter .m-card .link-button { color: @okolitsa_login_dim; }
+window.greeter .link-button:hover, window.greeter .pw-osk:hover,
+window.greeter .user-button:hover, window.greeter .m-chip:hover, window.greeter .corner-icon-button:hover,
+window.greeter popover button.flat:hover, window.greeter .quick-settings-card checkbutton:hover {
+  color: @okolitsa_login_text;
+  background: @okolitsa_login_selected;
+}
+window.greeter popover button.flat.sel, window.greeter .quick-settings-card checkbutton:checked {
+  background: @okolitsa_login_selected;
+  color: @okolitsa_login_text;
+  box-shadow: inset 0 0 0 1px @okolitsa_login_edge;
+}
+window.greeter button:focus-visible, window.greeter checkbutton:focus-visible, window.greeter switch:focus-visible {
+  outline: 2px solid @okolitsa_login_accent;
+  outline-offset: 3px;
+}
+window.greeter .pw-go:focus-visible, window.greeter button.suggested-action:focus-visible {
+  outline: 2px solid @okolitsa_login_field;
+  outline-offset: -5px;
+}

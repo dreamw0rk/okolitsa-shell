@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Manage the local Niti style module and the one AppGrid default it adds."""
+import argparse
+import fcntl
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = Path.home()
+ROOT = HOME / ".local/share/okolitsa-shell"
+STATE = HOME / ".local/state/okolitsa-shell"
+CFG = HOME / ".config/niti-vala"
+STYLES = CFG / "styles"
+MAIN = STYLES / "main.scss"
+GRID = CFG / "appgrid.json"
+SCSS = STYLES / "okolitsa-shell.scss"
+META = STATE / "state.json"
+GTK = HOME / ".config/gtk-4.0/gtk.css"
+EXTRA = GTK.with_name("okolitsa-shell.css")
+GTKIMPORT = b'@import "okolitsa-shell.css"; /* okolitsa-shell */\n'
+PARTS = ("panel", "shade", "apps", "calendar", "notifications", "power",
+         "widgets", "overlays", "dialogs", "settings", "gtk", "lock", "icons", "commands")
+IMPORT = '@use "okolitsa-shell" as okolitsaShell; // okolitsa-shell\n'
+BEGIN = "\n// >>> okolitsa-shell\n"
+END = "// <<< okolitsa-shell\n"
+
+
+def data(path):
+    return path.read_bytes() if path.is_file() else None
+
+
+def encode(obj):
+    return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+def write(path, payload):
+    if path.is_symlink():
+        raise ValueError(f"Символическая ссылка вместо файла {path}")
+    if data(path) == payload:
+        return
+    if payload is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(payload)
+    os.replace(tmp.name, path)
+
+
+def base(text):
+    if BEGIN not in text and IMPORT not in text and END not in text:
+        return text
+    if any(text.count(tag) != 1 for tag in (IMPORT, BEGIN, END)):
+        raise ValueError("Изменены маркеры модуля в main.scss")
+    before, after = text.replace(IMPORT, "").split(BEGIN)
+    body, rest = after.split(END)
+    if any(line not in [include(part) for part in PARTS] for line in body.splitlines(True)):
+        raise ValueError("Внутри блока модуля есть дополнительные правила")
+    return before + rest
+
+
+def include(part):
+    return "@include okolitsaShell." + part + ";\n"
+
+
+def selected(text):
+    if IMPORT not in text:
+        return []
+    return [part for part in PARTS if include(part) in text]
+
+
+def validate(main, module):
+    # Compile before changing a live file. Niti itself watches the styles directory.
+    with tempfile.TemporaryDirectory(dir=STATE) as temp:
+        dest = Path(temp)
+        shutil.copy2(CFG / "colors.scss", dest / "colors.scss")
+        target = dest / "styles"
+        shutil.copytree(STYLES, target)
+        write(target / MAIN.name, main)
+        write(target / SCSS.name, module)
+        proc = subprocess.run([shutil.which("dart-sass") or "sass", "--no-source-map", target / MAIN.name],
+                              capture_output=True, timeout=12)
+        if proc.returncode:
+            raise ValueError(proc.stderr.decode()[-600:])
+        parse_css(proc.stdout.decode())
+
+
+def parse_css(css):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+    provider = Gtk.CssProvider()
+    errors = []
+    def problem(provider, section, error):
+        if error.domain == "gtk-css-parser-error-quark":
+            errors.append(f"{section.get_start_location().lines + 1} {error.message}")
+    provider.connect("parsing-error", problem)
+    provider.load_from_string(css.replace('@charset "UTF-8";', ''))
+    if errors:
+        raise ValueError("GTK CSS " + ", ".join(errors[:4]))
+
+
+def gtk_sync():
+    if GTK.is_symlink() or EXTRA.is_symlink():
+        return
+    raw = data(GTK)
+    if raw is None and not EXTRA.exists():
+        return
+    before = raw or b""
+    body = before.removeprefix(GTKIMPORT)
+    # Match the existing palette bridge even when this import is restored first.
+    # Only repair the known generated fallback colors, never custom declarations.
+    backup = HOME / ".local/state/okolitsa-themes/config/gtk-4.0/gtk.css"
+    yantar = data(HOME / ".config/yantar/config.json") or b"{}"
+    if body.startswith("/* Генерируется Niti".encode()) and backup.is_file():
+        config = json.loads(yantar)
+        if (config.get("theme") == "00-okolitsa" and config.get("source") == "theme"
+                and config.get("style") == "atomic" and config.get("targets", {}).get("gtk", True)):
+            saved = backup.read_bytes()
+            error_color = rb"(--destructive(?:-bg|-fg)?-color:\s*)#[a-fA-F0-9]{6};"
+            if re.sub(error_color, rb"\1", saved) == re.sub(error_color, rb"\1", body):
+                body = saved
+    after = (GTKIMPORT if EXTRA.is_file() else b"") + body
+    if before != after and raw == data(GTK):
+        write(GTK, after if after else None)
+
+
+def surface(parts):
+    if not {"gtk", "lock"}.intersection(parts):
+        return None
+    src = (ROOT / "surface.css").read_text()
+    controls, lock = src.split("/* LOCK */")
+    css = (controls if "gtk" in parts else "") + (lock if "lock" in parts else "")
+    parse_css(css)
+    return css.encode()
+
+
+def configure(parts):
+    for item in (MAIN, GRID, META, SCSS, GTK, EXTRA):
+        if item.is_symlink():
+            raise ValueError(f"Не меняю ссылку {item}")
+    if not MAIN.is_file() or not (STYLES / ".shipped").is_file():
+        raise ValueError("Сначала запустите панель Niti")
+    if SCSS.exists() and not META.exists():
+        raise ValueError(f"Уже существует собственный стиль {SCSS}")
+    saved = {path: data(path) for path in (MAIN, SCSS, GRID, META, EXTRA)}
+    state = json.loads(saved[META] or b"{}")
+    old = saved[MAIN].decode()
+    new = base(old)
+    module = None
+    if parts:
+        module = (ROOT / SCSS.name).read_bytes()
+        new = IMPORT + new + BEGIN + "".join(include(p) for p in parts) + END
+    grid = saved[GRID]
+    config = json.loads(grid or b"{}")
+    if not isinstance(config, dict):
+        raise ValueError("Некорректный appgrid.json")
+    # Respect explicit preferences, application ordering and user-created folders.
+    if "apps" in parts and "apps" not in selected(old):
+        if "show_labels" not in config:
+            state["labels"] = "missing" if grid is None else "unset"
+            config["show_labels"] = True
+            grid = encode(config)
+    elif "apps" not in parts and "labels" in state:
+        previous = state.pop("labels")
+        if config.get("show_labels") is True:
+            del config["show_labels"]
+            grid = None if previous == "missing" and not config else encode(config)
+    for path in (MAIN, GRID):
+        backup = STATE / ("original-" + path.name)
+        if not META.exists() and saved[path] is not None and not backup.exists():
+            write(backup, saved[path])
+    validate(new.encode(), module)
+    extra = surface(parts)
+    if saved[EXTRA] is not None and not saved[EXTRA].startswith(b"/* OK: managed by okolitsa-shell */\n"):
+        raise ValueError(f"Уже существует {EXTRA}")
+    if extra:
+        extra = b"/* OK: managed by okolitsa-shell */\n" + extra
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(ROOT))
+    import desktop
+    if any(saved[path] != data(path) for path in saved):
+        raise ValueError("Настройки изменились во время проверки. Повторите попытку.")
+    try:
+        if parts:
+            write(SCSS, module)
+        write(MAIN, new.encode())
+        if not parts:
+            write(SCSS, None)
+        if grid is None and saved[GRID] is not None:
+            # AppGrid does not reload on a delete event. Publish defaults first.
+            write(GRID, b"{}\n")
+            time.sleep(.45)
+            if data(GRID) == b"{}\n":
+                write(GRID, None)
+        else:
+            write(GRID, grid)
+        write(EXTRA, extra)
+        gtk_sync()
+        desktop.configure(selected(old), parts, state, write)
+        write(META, encode(state))
+    except Exception:
+        for path in (SCSS, MAIN, GRID, META, EXTRA):
+            write(path, saved[path])
+        gtk_sync()
+        raise
+
+
+def main():
+    cli = argparse.ArgumentParser(description="Оформление рабочего стола Niti")
+    cli.add_argument("action", choices=["on", "off", "status", "set", "gtk-sync"])
+    cli.add_argument("parts", nargs="*", metavar="|".join(PARTS))
+    args = cli.parse_args()
+    if os.getuid() == 0:
+        cli.error("Запускайте в пользовательском сеансе")
+    if (args.parts and args.action != "set") or not set(args.parts) <= set(PARTS):
+        cli.error("Пример: okolitsa-shell set panel shade apps")
+    os.umask(0o077)
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        if args.action == "gtk-sync":
+            gtk_sync()
+            if "icons" in selected(MAIN.read_text()):
+                sys.dont_write_bytecode = True
+                sys.path.insert(0, str(ROOT))
+                import desktop
+                desktop.update_icons()
+            return
+        if args.action != "status":
+            configure([p for p in PARTS if args.action == "on" or p in args.parts])
+        print(" ".join(selected(MAIN.read_text())) or "off")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Bridge the native Yantar selection to Omarchy's wallpaper and app-specific colors."""
+from pathlib import Path
+import fcntl
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = Path.home()
+CFG = HOME / ".config"
+ROOT = HOME / ".local/share/okolitsa-themes"
+STATE = HOME / ".local/state/okolitsa-themes"
+YANTAR = CFG / "yantar/config.json"
+TRACK = CFG / "niti/wallpaper"
+WALL = CFG / "niti/wallpaper.json"
+CURRENT = STATE / "active.json"
+ORIGINAL = "00-okolitsa"
+INTERFACE = "org.gnome.desktop.interface"
+CATALOG = json.loads((ROOT / 'catalog.json').read_text())
+SAVED = CATALOG[ORIGINAL]
+BLOCK = "okolitsa-omarchy"
+
+
+def run(*args, timeout=12):
+    return subprocess.check_output(args, text=True, timeout=timeout).strip()
+
+
+def load(file, default):
+    return json.loads(file.read_text()) if file.is_file() else default
+
+
+def write(file, data):
+    if not isinstance(data, str):
+        data = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if file.is_symlink():
+        raise ValueError(f"Refusing to overwrite symlink {file}")
+    if file.is_file() and file.read_text() == data:
+        return False
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=file.parent, mode="w", delete=False) as f:
+        f.write(data)
+    os.replace(f.name, file)
+    return True
+
+
+def selected(c):
+    if c.get('style')=='atomic' and c.get('source')=='theme' and c.get('theme') in CATALOG:
+        return c['theme']
+    return None
+
+
+def wallpaper(key, offset=0):
+    item = CATALOG[key]
+    if key==ORIGINAL:
+        file=Path(item["original"])
+        if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=item['sha256']:
+            file=Path(item["backup"])
+        return file
+    choices = item["wallpapers"]
+    current = TRACK.read_text().strip() if TRACK.is_file() else ""
+    i = choices.index(current) if current in choices else 0
+    return Path(choices[(i+offset)%len(choices)])
+
+
+def background(key, offset=0):
+    path=wallpaper(key, offset)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    preset=SAVED["wallpaper"] if key==ORIGINAL else {}
+    fill=preset.get("fill","crop")
+    folder=preset.get("folder",str(path.parent))
+    old=load(WALL,{})
+    if old.get("current")!=str(path) or not TRACK.exists() or TRACK.read_text().strip()!=str(path):
+        try:
+            run("nitisetctl","wallpaper","set",str(path),"--fill",fill,timeout=25)
+        except subprocess.CalledProcessError as exc:
+            # The settings CLI verifies after 700ms. A 4K transition can
+            # still be rendering then. Check the real output before retrying.
+            if exc.returncode != 3:
+                raise
+            for _ in range(12):
+                if str(path) in run("awww","query"):
+                    break
+                time.sleep(.15)
+            else:
+                raise
+    # The desktop wallpaper helper writes its cached JSON back during a
+    # transition. Commit the folder only after it has seen the new image.
+    now=load(WALL,{})
+    if now.get('folder')!=folder or now.get("auto_theme",False)!=preset.get('auto_theme',False):
+        run("nitisetctl","wallpaper","config","set","folder="+folder,
+            "auto_theme="+str(preset.get('auto_theme',False)).lower())
+    if key==ORIGINAL and str(path)==SAVED["original"] and load(WALL,{})!=preset:
+        write(WALL,preset)
+    return str(path)
+
+
+def focus(ring, old):
+    path=CFG/"niri/config.kdl"
+    txt=path.read_text()
+    match=re.search(r"(?ms)^\s*focus-ring\s*\{([^}]*)\}",txt)
+    if not match:
+        return
+    part=match[1]
+    for kind,new in ring.items():
+        prior=old[kind]
+        part=part.replace(f'{kind}-color "{prior}"',f'{kind}-color "{new}"')
+    if part!=match[1]:
+        candidate=txt[:match.start(1)]+part+txt[match.end(1):]
+        with tempfile.NamedTemporaryFile(dir=path.parent,mode='w',suffix='.kdl') as f:
+            f.write(candidate)
+            f.flush()
+            run("niri","validate","-c",f.name)
+        write(path,candidate)
+
+
+def update_block(path, content, css=False):
+    if not path.is_file() or path.is_symlink():
+        return False
+    text=path.read_text()
+    mark=f"/* {BLOCK} */" if css else f"# {BLOCK}"
+    end=f"/* end-{BLOCK} */" if css else f"# end-{BLOCK}"
+    pattern="\n"+re.escape(mark)+r"\n.*?\n"+re.escape(end)+"\n"
+    text=re.sub(pattern,'',text,flags=re.S)
+    if content:
+        text+="\n"+mark+"\n"+content+"\n"+end+"\n"
+    return write(path,text)
+
+
+def fastfetch(ring):
+    # Niti handles module keyColor but only detects hex strings in display.color.
+    # The local profile uses 24-bit ANSI sequences here. Leave other formats alone.
+    path=CFG/"fastfetch/config.jsonc"
+    if not path.is_file() or path.is_symlink():
+        return
+    rgb=ring["active"].lstrip("#")
+    ansi="38;2;"+";".join(str(int(rgb[i:i+2],16)) for i in (0,2,4))
+    text=path.read_text()
+    new=re.sub(r'("(?:keys|title)"\s*:\s*")38;2;\d+;\d+;\d+(")',
+               lambda m:m[1]+ansi+m[2],text)
+    if text!=new:
+        write(path,new)
+
+
+def terminal(item):
+    # Niti regenerates current-theme.conf using a fixed ANSI table in light mode.
+    # Last include wins. Never replace Niti's generated file.
+    include=CFG/"kitty/okolitsa-colors.conf"
+    changed=False
+    if item:
+        colors=item['colors']
+        template=(ROOT/"default/themed/kitty.conf.tpl").read_text()
+        text=re.sub(r'\{\{ (\w+) \}\}',lambda m:colors[m[1]],template)
+        for role in ("active_border_color","active_tab_background"):
+            if role in colors:
+                text=re.sub(rf"^{role} .*",role+" "+colors[role],text,flags=re.M)
+        changed=write(include,text)
+    amended=update_block(CFG/"kitty/kitty.conf","include "+include.name if item else "")
+    if changed or amended:
+        subprocess.run(["pkill","-USR1","-u",str(os.getuid()),"-x","kitty"],check=False)
+
+
+def gtk(item, original=False):
+    # Niti maintains GTK3 and the default GTK4 style. Add a removable block
+    # for the exact surfaces only while an imported palette is selected.
+    text=""
+    if item:
+        r=item["palette"]
+        colors={"accent-bg":"primary","accent-fg":"on_primary","accent":"primary",
+                "window-bg":"surface","window-fg":"on_surface","view-bg":"background",
+                "view-fg":"on_background","headerbar-bg":"surface_container_low",
+                "headerbar-fg":"on_surface","card-bg":"surface_container","card-fg":"on_surface",
+                "popover-bg":"surface_container","popover-fg":"on_surface",
+                "sidebar-bg":"surface_container_low","sidebar-fg":"on_surface",
+                "dialog-bg":"surface","dialog-fg":"on_surface"}
+        text=":root {\n"+"".join(f"  --{name}-color: {r[role]};\n" for name,role in colors.items())+"}"
+    path=CFG/'gtk-4.0/gtk.css'
+    update_block(path,text,True)
+    if original:
+        # With a fixed light palette, Niti writes light error colors into both
+        # media variants. Restore the saved pair only in its own generated CSS.
+        backup=STATE/'config/gtk-4.0/gtk.css'
+        if not (path.is_file() and backup.is_file()) or path.is_symlink():
+            return
+        saved=backup.read_text()
+        current=path.read_text()
+        error_colors=r'(--destructive(?:-bg|-fg)?-color:\s*)#[\da-fA-F]{6};'
+        if (current.startswith("/* Генерируется Niti") and
+                re.sub(error_colors,r'\1',current)==re.sub(error_colors,r'\1',saved)):
+            write(path,saved)
+
+
+def sync(offset=0):
+    with (STATE/"sync.lock").open("w") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        c=load(YANTAR,{})
+        key=selected(c)
+        status=load(CURRENT,{})
+        before=status.get("selected")
+        changed=before!=key
+        if not key and not before:
+            return
+        item=CATALOG.get(key) if key!=ORIGINAL else None
+        if offset and not item:
+            raise RuntimeError("Сначала выберите тему Omarchy")
+        if changed:
+            scheme=SAVED['settings']['color-scheme']
+            if item:
+                scheme="prefer-dark" if item["mode"]=="dark" else "default"
+            if run("gsettings","get",INTERFACE,"color-scheme").strip("'")!=scheme:
+                run("gsettings","set",INTERFACE,"color-scheme",scheme)
+        if key and (changed or offset):
+            background(key,offset)
+        elif item:
+            wall=load(WALL,{})
+            expected=Path(item['wallpapers'][0]).parent
+            current=wall.get("current")
+            folder=Path(wall.get("folder",""))
+            if (current in item["wallpapers"] and folder!=expected and
+                    (folder.parent==expected.parent or str(folder)==SAVED["wallpaper"].get("folder"))):
+                run("nitisetctl","wallpaper","config","set","folder="+str(expected))
+        elif changed and before not in (None,ORIGINAL):
+            # Going back to a built-in preset must not leave the imported
+            # wallpaper folder active. Preserve an independently picked image.
+            if TRACK.read_text().strip() in CATALOG[before]["wallpapers"]:
+                background(ORIGINAL)
+        targets=c.get("targets",{})
+        ring=item["ring"] if item and targets.get("panel",True) else SAVED["ring"]
+        focus(ring,status.get("ring",SAVED["ring"]))
+        if targets.get("fastfetch",False):
+            fastfetch({"active": item["palette"]["primary"]} if item else SAVED["ring"])
+        terminal(item if targets.get("kitty",True) else None)
+        gtk(item if targets.get("gtk",True) else None, key==ORIGINAL and targets.get("gtk",True))
+        write(CURRENT,dict(selected=key,ring=ring))
+        if changed:
+            print("Applied",key or "native",flush=True)
+
+
+def watch():
+    from gi.repository import Gio,GLib
+    loop=GLib.MainLoop()
+    pending=0
+    attempts=0
+    def apply():
+        nonlocal pending,attempts
+        pending=0
+        try:
+            sync()
+            attempts=0
+        except (OSError,ValueError,subprocess.SubprocessError) as error:
+            print("Sync:",error,file=sys.stderr,flush=True)
+            attempts+=1
+            if attempts<6:
+                pending=GLib.timeout_add(1000,apply)
+        return GLib.SOURCE_REMOVE
+    def event(monitor,file,other,kind):
+        nonlocal pending,attempts
+        if not any(f and Path(f.get_path()) in paths for f in (file,other)):
+            return
+        if pending: GLib.source_remove(pending)
+        attempts=0
+        pending=GLib.timeout_add(220,apply)
+    paths={YANTAR,CFG/'gtk-4.0/gtk.css',WALL}
+    monitors=[]
+    for p in paths:
+        mon=Gio.File.new_for_path(str(p.parent)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES,None)
+        mon.connect("changed",event)
+        monitors.append(mon)
+    pending=GLib.timeout_add(400,apply)
+    loop.run()
+
+
+def main():
+    args=sys.argv[1:]
+    if args==["watch"]:
+        watch()
+    elif args in (["next"],["prev"]):
+        sync(1 if args==["next"] else -1)
+    elif args==["sync"]:
+        sync()
+    elif args==["list"]:
+        for key,t in CATALOG.items():
+            print(key, t["name"],len(t.get("wallpapers",[t.get('original')])),sep="\t")
+    elif len(args)==2 and args[0]=="set":
+        key=args[1]
+        if key in ("original","Околица",ORIGINAL):
+            key=ORIGINAL
+        elif not key.startswith("omarchy-"):
+            key="omarchy-"+key
+        if key not in CATALOG:
+            sys.exit("Unknown theme. See okolitsa-theme list")
+        c=json.loads(run("yantar","config","show"))
+        c.update(source="theme",theme=key,style="atomic")
+        if not YANTAR.is_file():
+            c["targets"]["fastfetch"]=True
+        write(YANTAR,c)
+        sync()
+    else:
+        sys.exit("Usage: okolitsa-theme list | set original | set NAME | next | prev | sync")
+
+
+if __name__=="__main__":
+    os.umask(0o077)
+    main()
