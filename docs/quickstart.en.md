@@ -26,4 +26,8 @@ Once the profile is installed, press **Super + Alt + Space** for commands, **Sup
 
 For a full rollback, first choose **Удалить оформление** in the widget, then disable and remove the widget in Niti Settings. Removing the widget alone leaves the profile in place.
 
+## License
+
+The original code and artwork of Okolitsa are licensed under the [GNU GPL version 3](../LICENSE) or, at your option, any later version ([`GPL-3.0-or-later`](../NOTICE)). Third-party components retain their respective licenses.
+
 [Report a bug](https://github.com/dreamw0rk/okolitsa-shell/issues/new/choose) · [Third-party licenses](../LICENSES/README.md)

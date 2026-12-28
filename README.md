@@ -7,6 +7,7 @@
   <a href="https://github.com/dreamw0rk/okolitsa-shell/releases/tag/niti-6.1.0">Выпуск 6.1.0</a> ·
   <a href="docs/gallery.md">Галерея</a> ·
   <a href="docs/guide.md">Руководство</a> ·
+  <a href="#лицензия">Лицензия</a> ·
   <a href="docs/quickstart.en.md">English</a>
 </p>
 
@@ -77,6 +78,12 @@
 
 - [Галерея интерфейса](docs/gallery.md) и [все 14 компонентов](docs/guide.md#компоненты)
 - [Установка и обновление из архива](docs/manual.md) · [Сборка и проверка](docs/build.md)
-- [История выпусков](CHANGELOG.md) · [Как помочь проекту](CONTRIBUTING.md) · [Лицензии компонентов](LICENSES/README.md)
+- [История выпусков](CHANGELOG.md) · [Как помочь проекту](CONTRIBUTING.md)
+
+## Лицензия
+
+Собственный код и графика «Околицы» распространяются на условиях [GNU GPL версии 3](LICENSE) или любой более поздней версии по вашему выбору ([`GPL-3.0-or-later`](NOTICE)).
+
+[Сторонние компоненты](LICENSES/README.md) сохраняют свои лицензии и уведомления об авторстве.
 
 [Сообщить об ошибке](https://github.com/dreamw0rk/okolitsa-shell/issues/new/choose) · [Предложить улучшение](https://github.com/dreamw0rk/okolitsa-shell/issues/new?template=feature.yml)

@@ -65,6 +65,8 @@ def package(arch, folder, out):
     typename = "Gtk4LayerShell-1.0.typelib"
     files[f"profile/{typename}"] = (folder / typename).read_bytes()
     files["SOURCES.md"] = (HERE / "SOURCES.md").read_bytes()
+    for name in ("LICENSE", "NOTICE"):
+        files[name] = (ROOT / name).read_bytes()
     with path.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz, \
             tarfile.open(fileobj=gz, mode="w|", format=tarfile.USTAR_FORMAT) as tar:
         for name, data in sorted(files.items()):
