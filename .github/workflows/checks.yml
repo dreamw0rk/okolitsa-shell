@@ -1,0 +1,32 @@
+name: Проверки
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Исходники, ссылки, темы и значки
+        run: python3 packaging/check.py
+  signed-release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Установить Minisign
+        run: sudo apt-get update -qq && sudo apt-get install -y minisign
+      - name: Получить опубликованный выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download niti-6.1.0 --dir "$RUNNER_TEMP/release"
+      - name: Сверить подписи, состав архивов и архитектуры
+        run: python3 packaging/check.py --release "$RUNNER_TEMP/release"

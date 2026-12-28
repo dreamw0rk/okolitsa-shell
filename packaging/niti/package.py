@@ -17,8 +17,9 @@ ARCH = {"aarch64": 183, "x86_64": 62}
 DATA = (
     "manage.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",
     "desktop.py", "icons.py", "symbolic.json", "settings.css", "surface.css",
-    "okolitsa-gtk.path", "okolitsa-gtk.service", "Gtk4LayerShell-LICENSE",
-    "Niti-LICENSE", "NiriSettings-LICENSE",
+    "okolitsa-gtk.path", "okolitsa-gtk.service",
+    "LICENSES/Gtk4LayerShell-LICENSE", "LICENSES/Niti-LICENSE",
+    "LICENSES/NiriSettings-LICENSE",
 )
 NATIVE = (
     "libokolitsa-menu.so", "libniti-launcher-1.0.so.0",
@@ -59,7 +60,7 @@ def package(arch, folder, out):
     files[f"{NAME}.manifest"] = (
         f"[Plugin]\nModule={NAME}\nSHA256={digest(files[lib])}\n"
     ).encode()
-    files.update({f"profile/{name}": (ROOT/name).read_bytes() for name in DATA})
+    files.update({f"profile/{Path(name).name}": (ROOT/name).read_bytes() for name in DATA})
     files.update({f"profile/{name}": native(name) for name in NATIVE})
     typename = "Gtk4LayerShell-1.0.typelib"
     files[f"profile/{typename}"] = (folder / typename).read_bytes()

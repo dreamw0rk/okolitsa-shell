@@ -1,0 +1,18 @@
+name: Предложение
+description: Улучшение интерфейса или новая возможность
+title: "[Идея] "
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Какую задачу вы решаете?
+      description: Где в Околице возникает неудобство?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Как это должно работать?
+      description: Опишите желаемое поведение и подходящие клавиши, если они нужны.
+    validations:
+      required: true

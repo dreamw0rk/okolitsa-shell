@@ -1,0 +1,36 @@
+name: Ошибка
+description: Что-то не работает или выглядит неправильно
+title: "[Ошибка] "
+body:
+  - type: dropdown
+    id: install
+    attributes:
+      label: Способ установки
+      options:
+        - Каталог Niti
+        - Ручной комплект или помощник с сайта
+        - Сборка из исходников
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Окружение
+      description: Укажите версию Околицы, ALT, Niti и архитектуру из uname -m.
+      placeholder: Околица 6.1.0, ALT Atomic Niri, Niti 0.1.0, x86_64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Как повторить
+      description: С какого экрана начать и что нажать? Для ошибок оформления укажите тему и масштаб.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Что произошло и чего вы ожидали
+      description: При необходимости приложите снимок экрана. Скройте личные данные, имена пользователей, ключи и уведомления.
+    validations:
+      required: true

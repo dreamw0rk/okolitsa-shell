@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Установка и проверка совместимости
+    url: https://dreamw0rk.github.io/takt/#okolitsa
+    about: Выберите установку через каталог Niti или из терминала.
+  - name: Сообщить об ошибке в приложении «Такт»
+    url: https://github.com/dreamw0rk/takt/issues/new
+    about: Поиск по Super + P, беседа, переводчик, буфер и заметки.

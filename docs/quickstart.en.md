@@ -1,0 +1,29 @@
+# Okolitsa for ALT Atomic Niri
+
+[Русский](../README.md) · [Screenshots](gallery.md) · [Signed release](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.1.0)
+
+Okolitsa is a user extension for the Niti shell. Its panel widget opens a command menu and lets you choose which of 14 desktop components to style. The interface is in Russian. [Takt](https://github.com/dreamw0rk/takt) is a separate, optional launcher.
+
+## Install from the Niti catalog
+
+You need a running Niti session with Forgejo release support, the `balanced` or `full` profile and an x86_64 or aarch64 system. The profile uses native libraries built for NitiVala `7d88b11` and NiriSettings `b391763`. Verify compatibility before applying it to another build.
+
+1. Open **Settings → Extensions → Add plugin by link** and paste this repository URL.
+
+   ```text
+   https://altlinux.space/mindw0rk/okolitsa-shell
+   ```
+
+2. Choose **Околица**. Before installing, review the requested permissions and verify publisher `mindw0rk` and the [Minisign key](../packaging/niti/okolitsa-shell.pub) fingerprint.
+
+   ```text
+   SHA256:8c1e9da940fd0b74832d51766ee22bce2c3d379128b771a1d310625c1a541150
+   ```
+
+3. Click the sliders icon on the panel. You can open the menu immediately. Select **Установить оформление** to apply the desktop profile. This can restart the panel and app grid. The widget runs inside the panel process and can read and write files, use the session bus and run commands as your user.
+
+Once the profile is installed, press **Super + Alt + Space** for commands, **Super + G** for the app grid and **Ctrl + D** to toggle a favorite. The [Omarchy gallery](../themes/README.md) is optional.
+
+For a full rollback, first choose **Удалить оформление** in the widget, then disable and remove the widget in Niti Settings. Removing the widget alone leaves the profile in place.
+
+[Report a bug](https://github.com/dreamw0rk/okolitsa-shell/issues/new/choose) · [Third-party licenses](../LICENSES/README.md)

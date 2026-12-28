@@ -1,80 +1,82 @@
-# Околица
+<p align="center">
+  <img src="docs/cover.svg" width="100%" alt="Околица — оформление для ALT Atomic Niri">
+</p>
 
-[Проверить совместимость и установить](https://dreamw0rk.github.io/takt/#okolitsa) · [Оставить отзыв](https://github.com/dreamw0rk/okolitsa-shell/issues/new)
+<p align="center">
+  <a href="https://dreamw0rk.github.io/takt/#okolitsa"><strong>Установить через Niti</strong></a> ·
+  <a href="https://github.com/dreamw0rk/okolitsa-shell/releases/tag/niti-6.1.0">Выпуск 6.1.0</a> ·
+  <a href="docs/gallery.md">Галерея</a> ·
+  <a href="docs/guide.md">Руководство</a> ·
+  <a href="docs/quickstart.en.md">English</a>
+</p>
 
-Пользовательский плагин для **ALT Atomic Niri**. Объединяет 14 компонентов оформления Niti, от панели и шторки до меню питания, уведомлений и блокировки. Добавляет командное меню, избранное, светлые и тёмные значки и галерею из 19 тем Omarchy с 76 обоями. Сохраняет исходное оформление пользователя.
+**Околица** объединяет панель, командное меню и оформление рабочего стола ALT Atomic Niri. Откройте меню, чтобы найти приложение, перейти к окну или сменить тему. Все **14 компонентов** можно включать по отдельности.
 
-**Super + Alt + Space** открывает команды, **Super + G** показывает приложения, **Ctrl + D** закрепляет выбранное приложение. Отдельный [Такт](https://github.com/dreamw0rk/takt) появляется в командном меню после установки и открывается по **Super + P**.
+<p align="center">
+  <a href="docs/menu.png"><img src="docs/menu.png" width="49%" alt="Светлое командное меню Околицы"></a>
+  <a href="docs/gallery/themes.png"><img src="docs/gallery/themes.png" width="49%" alt="Тёмное меню выбора темы с образцами цветов"></a>
+</p>
 
-Начиная с версии 6.0.1 в обе темы значков включён метроном. Чтобы он менялся вместе с остальными значками, обновите «Такт» до 0.6.2 или новее и включите «Значки Околицы».
+## Установка через Niti
 
-![Меню приложений с избранным](docs/grid.png)
+Поддерживаются **x86_64** и **ARM64**. Нужны запущенная панель Niti, профиль `balanced` или `full` и поддержка подписанных релизов Forgejo. [Проверенные версии и зависимости](docs/manual.md#совместимость).
 
-## Через каталог Niti · 6.1.0
+1. Откройте **Настройки → Расширения → Добавить плагин по ссылке**.
+2. Вставьте адрес источника на ALT Linux Space и нажмите **Добавить**.
 
-Откройте **Настройки → Расширения → Добавить плагин по ссылке** и вставьте адрес источника
+   ```text
+   https://altlinux.space/mindw0rk/okolitsa-shell
+   ```
 
-```text
-https://altlinux.space/mindw0rk/okolitsa-shell
-```
+3. У «Околицы» нажмите **Установить**. Проверьте издателя `mindw0rk`, разрешения и отпечаток [открытого ключа Minisign](packaging/niti/okolitsa-shell.pub).
 
-Нажмите «Добавить», затем «Установить» у «Околицы». Проверьте издателя `mindw0rk` и отпечаток [открытого ключа](packaging/niti/okolitsa-shell.pub).
+   ```text
+   SHA256:8c1e9da940fd0b74832d51766ee22bce2c3d379128b771a1d310625c1a541150
+   ```
 
-```text
-SHA256:8c1e9da940fd0b74832d51766ee22bce2c3d379128b771a1d310625c1a541150
-```
+4. Подтвердите установку, если отпечаток совпадает. Откройте **кнопку с тремя ползунками** на панели. Отсюда уже можно запустить командное меню.
 
-На панели появится кнопка с тремя ползунками. Командное меню доступно сразу. Оформление подключается в окне виджета отдельным действием. Для полного удаления сначала уберите оформление в этом окне, затем отключите и удалите сам виджет в Niti. [Подробная инструкция](packaging/niti/README.md) · [Подписанный релиз](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.1.0)
+Для изменения рабочего стола нажмите **Установить оформление**. Панель и сетка приложений могут перезапуститься. Если оформление уже есть, выберите **Обновить** — выбор компонентов сохранится.
 
-## Совместимость
+> [!NOTE]
+> Виджет работает в процессе панели. Он запрашивает чтение и запись файлов, доступ к сеансовой шине D-Bus и запуск команд. Установка выполняется под вашей учётной записью без `sudo`.
 
-Целевая система — ALT Atomic Niri с NitiVala [7d88b11](https://altlinux.space/plafonlinux/NitiVala/commit/7d88b11838948a76037fc4aabbcf9ad3a26b1150), NiriSettings [b391763](https://altlinux.space/atomicniri/NiriSettings/commit/b3917638022d691cd888fff4967146367286573f) и пакетами ALT Sisyphus от 26.12.2026. Нужны NitiPluginReg, libniti-widget-1.0.so.0, libpeas 2, GTK 4, gtk4-layer-shell 1.3.0, Dart Sass, Python 3, PyGObject и systemd пользователя. Для кириллицы и подписей клавиш подойдут системные шрифты ALT, например fonts-ttf-adwaita и fonts-ttf-fira-code.
+[Подписанные файлы на ALT Linux Space](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.1.0) · [Проверка подписей](packaging/niti/README.md) · [Ручная установка 6.0.1](docs/manual.md)
 
-Панель Niti должна хотя бы раз запуститься и создать стили. Плагин добавляет библиотеки только для служб текущего пользователя. Перед переходом на несовместимую версию Niti отключите «Меню приложений» или пересоберите библиотеки под новую версию.
+## Что попробовать
 
-## Ручная установка · 6.0.1
+| Действие | Клавиши |
+| --- | --- |
+| Открыть командное меню | <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>Пробел</kbd> |
+| Показать сетку приложений | <kbd>Super</kbd> + <kbd>G</kbd> |
+| Найти приложение | <kbd>Super</kbd> + <kbd>D</kbd> |
+| Закрепить или открепить выбранное приложение | <kbd>Ctrl</kbd> + <kbd>D</kbd> |
 
-[Intel и AMD · x86_64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-x86_64.tar.gz) · [ARM64 · aarch64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-aarch64.tar.gz) · [SHA256SUMS](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/SHA256SUMS)
+Сетка и поиск используют общее избранное. Повторяющиеся ярлыки объединяются, длинные названия переносятся. Светлый и тёмный наборы содержат по 26 значков приложений и 55 системных символов.
 
-Выберите архив по выводу `uname -m`. Скачайте его и файл `SHA256SUMS` в одну папку. В сеансе Niri выполните без `sudo`
+[![Сетка приложений и избранное в теме Everforest](docs/grid.png)](docs/grid.png)
 
-```sh
-archive="okolitsa-shell-6.0.1-linux-$(uname -m).tar.gz"
-grep -F "  $archive" SHA256SUMS | sha256sum -c - &&
-  tar -xzf "$archive" &&
-  cd "${archive%.tar.gz}" &&
-  sha256sum -c SHA256SUMS --quiet
-```
+**[Темы Omarchy](themes/README.md)** устанавливаются отдельно. В галерее 19 палитр и 76 обоев. При установке сохраняются исходные цвета и фон.
 
-В распакованном каталоге выберите один из вариантов.
+**[Такт](https://github.com/dreamw0rk/takt)** — отдельное приложение для поиска, заметок, перевода и чата. После нативной установки оно появляется в командном меню. Сочетание <kbd>Super</kbd> + <kbd>P</kbd> принадлежит «Такту».
 
-**Со штатным окном настроек** выполните `python3 manage.py install --styles-only`. В этом режиме компоненты управляются из терминала.
+## Управление и удаление
 
-**С галереей и переключателями** сначала [установите галерею](themes/README.md#установка-галереи) в каталоге `themes/`, если её ещё нет. Затем из корня распакованного релиза выполните `python3 manage.py install`. Перезапустите «Настройки» через Ctrl + Q и откройте **Расширения → Локальное оформление → Околица**. Для выбора палитры перейдите в **Внешний вид → Стиль → Из темы**.
-
-**Для обновления** выполните `python3 manage.py upgrade`. Повторно устанавливать галерею не нужно. При установке кнопки меню панель Niti перезапускается. Для удаления плагина выполните `python3 manage.py uninstall`. Галерея и сохранённые палитры останутся в профиле.
-
-## Управление
+Настройте компоненты в окне виджета или из терминала. Команда `set` заменяет весь список активных компонентов.
 
 ```sh
 ~/.local/bin/okolitsa-shell status
 ~/.local/bin/okolitsa-shell set panel shade apps
-~/.local/bin/okolitsa-shell on
 ~/.local/bin/okolitsa-shell off
+~/.local/bin/okolitsa-shell on
 ```
 
-Команда `set` задаёт полный набор активных компонентов. Оформление экрана входа Seni устанавливается отдельно и затрагивает профиль приветствия. Подробности в [руководстве](docs/guide.md).
+Для полного удаления сначала выберите **Удалить оформление** в виджете, затем отключите и удалите виджет в **Настройки → Расширения**. Если удалить только виджет, оформление останется. У галереи и [экрана входа Seni](docs/guide.md#экран-входа-seni) отдельные настройки.
 
-<img src="docs/menu.png" width="540" alt="Командное меню Околицы">
+## Документация
 
-## Сборка и проверка
+- [Галерея интерфейса](docs/gallery.md) и [все 14 компонентов](docs/guide.md#компоненты)
+- [Установка и обновление из архива](docs/manual.md) · [Сборка и проверка](docs/build.md)
+- [История выпусков](CHANGELOG.md) · [Как помочь проекту](CONTRIBUTING.md) · [Лицензии компонентов](LICENSES/README.md)
 
-В чистом клоне выполните `bash packaging/build.sh x86_64` или `bash packaging/build.sh aarch64`. Нужны Bash, Git, Python 3 и Docker с поддержкой выбранной архитектуры. Скрипт собирает файлы из HEAD в отдельном контейнере ALT, а затем создаёт архив и `SHA256SUMS` в `dist/`. Для локальных копий upstream можно задать `NITI_SOURCE` и `SETTINGS_SOURCE`.
-
-В распакованном релизе `python3 verify.py` проверяет установку, обновление, переключатели и откат во временной копии профиля. Для теста нужны уже созданные стили Niti и установленная галерея. После установки плагина `python3 check-menu.py` проверяет меню, виджет, значки и клавиши.
-
-## Исходники компонентов
-
-- [NitiVala](Niti-LICENSE) поставляется в релизе как `NitiVala-source.tar.gz`. Изменения в сетке и сервисе приложений находятся в [appgrid.patch](appgrid.patch).
-- [NiriSettings](NiriSettings-LICENSE) поставляется как `NiriSettings-base.tar.gz`. Сначала применяется [патч галереи](themes/niri-settings.patch), затем для полного варианта [патч оформления](local-style.patch).
-- Для метаданных GTK предусмотрена [лицензия gtk4-layer-shell](Gtk4LayerShell-LICENSE). [Темы Omarchy](https://github.com/basecamp/omarchy/tree/f4378f0de5b44d331ee943746a97872b718a6c18/themes) скачиваются отдельно с проверкой контрольных сумм по [манифесту](themes/manifest.json).
+[Сообщить об ошибке](https://github.com/dreamw0rk/okolitsa-shell/issues/new/choose) · [Предложить улучшение](https://github.com/dreamw0rk/okolitsa-shell/issues/new?template=feature.yml)
