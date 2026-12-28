@@ -4,6 +4,8 @@
 
 **Super + Alt + Space** открывает команды, **Super + G** показывает приложения, **Ctrl + D** закрепляет выбранное приложение. Отдельный [Такт](https://github.com/dreamw0rk/takt) появляется в командном меню после установки и открывается по **Super + P**.
 
+Начиная с версии 6.0.1 в обе темы значков включён метроном. Чтобы он менялся вместе с остальными значками, обновите «Такт» до 0.6.2 или новее и включите «Значки Околицы».
+
 ![Меню приложений с избранным](docs/grid.png)
 
 ## Совместимость
@@ -12,14 +14,14 @@
 
 Панель Niti должна хотя бы раз запуститься и создать стили. Плагин добавляет библиотеки только для служб текущего пользователя. Перед переходом на несовместимую версию Niti отключите «Меню приложений» или пересоберите библиотеки под новую версию.
 
-## Установка · 6.0.0
+## Установка · 6.0.1
 
-[Intel и AMD · x86_64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.0/okolitsa-shell-6.0.0-linux-x86_64.tar.gz) · [ARM64 · aarch64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.0/okolitsa-shell-6.0.0-linux-aarch64.tar.gz) · [SHA256SUMS](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.0/SHA256SUMS)
+[Intel и AMD · x86_64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-x86_64.tar.gz) · [ARM64 · aarch64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-aarch64.tar.gz) · [SHA256SUMS](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/SHA256SUMS)
 
 Выберите архив по выводу `uname -m`. Скачайте его и файл `SHA256SUMS` в одну папку. В сеансе Niri выполните без `sudo`
 
 ```sh
-archive="okolitsa-shell-6.0.0-linux-$(uname -m).tar.gz"
+archive="okolitsa-shell-6.0.1-linux-$(uname -m).tar.gz"
 grep -F "  $archive" SHA256SUMS | sha256sum -c - &&
   tar -xzf "$archive" &&
   cd "${archive%.tar.gz}" &&

@@ -4,6 +4,7 @@ import json
 
 # Paths contain no text, fonts or external images. A partial set inherits Runy.
 PATHS = {
+    "metronome":"M15 5.5 14 3H9.5L3 21h18l-2.5-7 M11.75 14.75l9-11 M11.75 13.25a1.5 1.5 0 1 1 0 3 1.5 1.5 0 1 1 0-3Z",
     "mark":"M2.5 18.5 12 3.5l9.5 15H16l-4-6.5-4 6.5Z",
     "apps":"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     "windows":"M3 5h18v14H3z M10 5v14m0-7h11",
@@ -107,6 +108,7 @@ SYMBOLS = {
 }
 PATHS.update({"down":"m6 9 6 6 6-6","up":"m6 15 6-6 6 6"})
 APPS = {
+    "org.okolitsa.Takt":("metronome","teal"),
     "org.plafon.NitiSettings":("settings","blue"),"org.plafonlinux.AtomicBooster":("rocket","orange"),
     "org.plafon.Diski":("disk","sky"),"org.gnome.DiskUtility":("drive","violet"),"org.gnome.Nautilus":("folder","blue"),
     "org.plafon.PipeMix":("sliders","teal"),"org.plafon.Shwabra":("clean","orange"),

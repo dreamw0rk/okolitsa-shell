@@ -29,7 +29,12 @@ for term,kind,printed in [
     ("calendar","popup","Календарь"),("wifi","settings","Сеть"),
     ("wallpaper","settings","Выбрать обои"),
     ("обои","settings","Выбрать обои")]:
-    pick=menu.matches(lists,"home",term)[0]
+    matches=menu.matches(lists,"home",term)
+    # Multi-wallpaper themes expose two navigation commands before the picker.
+    if term=="обои" and any(row.kind=="wall" for row in lists["style"]):
+        assert [(row.kind,row.value) for row in matches[:2]]==[("wall","next"),("wall","prev")]
+        matches=matches[2:]
+    pick=matches[0]
     assert (pick.kind,pick.title)==(kind,printed),(term,pick)
     print("OK",term,printed)
 assert len({r.title for r in menu.matches(lists,"home","диски") if r.kind=='launch'})==2

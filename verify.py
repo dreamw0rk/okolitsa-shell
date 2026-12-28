@@ -62,6 +62,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert "Mod+Alt+Space" in (niri/"binds.kdl").read_text()
     assert json.loads((cfg/"panel.json").read_text())["zones"]["left"][0]=="okolitsa-menu"
     assert (user/".local/share/icons/Okolitsa-Light/scalable/apps/kitty.svg").exists()
+    for mode, ink, tile in [("Light","#096b5c","#d5f3e9"),("Dark","#75e2c6","#123934")]:
+        icon=user/f".local/share/icons/Okolitsa-{mode}/scalable/apps/org.okolitsa.Takt.svg"
+        svg=icon.read_text()
+        assert ink in svg and tile in svg
     assert hash_file(settings) == hash_file(here/"niri-settings")
     print("OK install")
     run(helper, "set", "panel", "apps")
