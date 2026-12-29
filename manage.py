@@ -29,11 +29,14 @@ PAYLOADS.update({"settings.css": ROOT/"settings.css", "surface.css": ROOT/"surfa
 EXTRAS = ("settings.css", "surface.css", "okolitsa-gtk.path", "okolitsa-gtk.service")
 
 
-ADDITIONS = ("controls.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "libokolitsa-menu.so", "Gtk4LayerShell-1.0.typelib")
+ADDITIONS = ("controls.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "Gtk4LayerShell-1.0.typelib")
 EXTRAS = EXTRAS + ADDITIONS
 PAYLOADS.update({name: ROOT/name for name in ADDITIONS})
 
 
+MODULE = "libokolitsa-shell.so"
+LEGACY = "libokolitsa-menu.so"
+PAYLOADS.update({name: ROOT/name for name in (MODULE, LEGACY)})
 GRIDLIBS = ("libniti-launcher-1.0.so.0", "libniti-applications-1.0.so.0")
 # Only upgrades from older releases can own these files. Never install or replace them.
 PAYLOADS.update({name: ROOT/"niti"/name for name in GRIDLIBS})
@@ -117,7 +120,7 @@ def apply_profile(action, record):
             sys.path.insert(0, str(ROOT))
             import desktop
             desktop.uninstall()
-        for name in (*EXTRAS, *GRIDLIBS):
+        for name in (*EXTRAS, *GRIDLIBS, MODULE, LEGACY):
             if name in record["files"]: PAYLOADS[name].unlink()
         if "okolitsa-gtk.path" in record["files"] and os.getenv("XDG_RUNTIME_DIR"):
             import pwd
@@ -134,21 +137,33 @@ def apply_profile(action, record):
             sys.exit(tr("Отсутствует установленная версия"))
     elif record:
         sys.exit(tr("Уже установлено. Для включения выполните ~/.local/bin/okolitsa-shell on"))
-    names = [name for name in PAYLOADS if name not in GRIDLIBS]
+    current = LOCAL/"share/niti-vala/extensions/okolitsa-shell/current"
+    catalog = (current/"panel.py").is_file()
+    if catalog and (current/"profile"/LEGACY).is_file():
+        sys.exit(tr("Сначала обновите виджет Околицы в Niti."))
+    # The catalog owns its module, signature, consent, enabled state and version.
+    # A manual kit supplies the very same widget when there is no catalog installation.
+    from_catalog = HERE.name == "profile" and (HERE.parent/"panel.py").is_file()
+    manual = not (catalog or from_catalog or record.get("widget") == "catalog")
+    extras = (*EXTRAS, MODULE) if manual else EXTRAS
+    names = ["okolitsa-shell", "okolitsa-shell.scss", *extras]
     if any(not source(name).is_file() for name in names):
         sys.exit(tr("Распакуйте полный комплект Околицы."))
-    with (HERE/"libokolitsa-menu.so").open("rb") as f:
-        require_arch(f.read(20), "libokolitsa-menu.so")
+    if manual:
+        with (HERE/MODULE).open("rb") as f:
+            require_arch(f.read(20), MODULE)
     if any(p.is_symlink() for p in [HELPER, STYLE, RECORD]):
         sys.exit(tr("Проверьте символические ссылки в целевых путях"))
     for path in (HELPER, STYLE):
         if not updating and path.exists():
             sys.exit(tr("Уже существует {path}").format(path=path))
-    for key in EXTRAS:
+    for key in extras:
         if PAYLOADS[key].is_symlink() or (PAYLOADS[key].exists() and key not in record.get("files", {})):
             sys.exit(tr("Существующий файл {file}").format(file=PAYLOADS[key]))
     if updating:
-        old = {p: p.read_bytes() if p.exists() else None for p in (PAYLOADS[n] for n in names)}
+        retired = [n for n in (LEGACY, MODULE) if n in record["files"] and n not in names]
+        old = {p: p.read_bytes() if p.exists() else None for p in (PAYLOADS[n] for n in names + retired)}
+        old[RECORD] = RECORD.read_bytes()
         before = subprocess.check_output([HELPER, "status"], text=True).strip().split()
         if before == ["off"]:
             before = []
@@ -160,34 +175,34 @@ def apply_profile(action, record):
         if before and record.get("version", 1) < 5:
             enabled.extend(["icons","commands"])
     try:
-        for key in EXTRAS:
+        for key in extras:
             replace(PAYLOADS[key], source(key).read_bytes(), 0o700 if key == "menu.py" else 0o600)
         replace(HELPER, (HERE/HELPER.name).read_bytes(), 0o700)
         replace(STYLE, (HERE/STYLE.name).read_bytes())
-        subprocess.run([HELPER, "set", *enabled] if updating else [HELPER, "on"], check=True)
+        if updating:
+            for key in retired:
+                PAYLOADS[key].unlink()
         monitor(True)
         files = {k: digest(PAYLOADS[k]) for k in names}
         # Keep ownership for uninstall and explicit rollback, never adopt stray libraries.
         for name in GRIDLIBS:
             if name in record.get("files", {}):
                 files[name] = record["files"][name]
-        record = {"version": 8, "files": files}
+        record = {"version": 9, "widget": "manual" if manual else "catalog", "files": files}
         replace(RECORD, json.dumps(record, indent=2).encode())
-    except Exception:
+        # The helper commits the panel, old widget retirement and restart together.
+        # No fallible installer work should follow a successful handover.
+        subprocess.run([HELPER, "set", *enabled] if updating else [HELPER, "on"], check=True)
+    except (Exception, SystemExit):
         if updating:
-            # Restore the previous selection with a helper that knows the new markers.
-            if STYLE.is_file() and HELPER.is_file():
-                replace(STYLE, old[STYLE])
-                subprocess.run([HELPER, "set", *before], check=False)
             for path, body in old.items():
                 if body is None:
                     path.unlink(missing_ok=True)
                 else:
                     replace(path, body, 0o700 if path in (HELPER,ROOT/"menu.py") else 0o600)
             raise
-        if HELPER.is_file() and STYLE.is_file():
-            subprocess.run([HELPER, "off"], check=False)
-        for p in (HELPER, STYLE, *(PAYLOADS[n] for n in EXTRAS)):
+        monitor(False)
+        for p in (HELPER, STYLE, RECORD, *(PAYLOADS[n] for n in extras)):
             p.unlink(missing_ok=True)
         raise
     print(tr("Околица обновлена") if updating else tr("Околица включена"))

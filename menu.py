@@ -30,6 +30,18 @@ from desktop_commands import (CATALOG, THEME, THEME_KEY, SETTINGS, Row, read_jso
 import focus_timer
 
 CONTROLS = HOME/".local/share/okolitsa-shell/controls.py"
+
+
+def control_window():
+    # Use the catalog's full controller when the user has it enabled.
+    # Manual installations and disabled catalog widgets keep standalone preferences.
+    panel = HOME/".local/share/niti-vala/extensions/okolitsa-shell/current/panel.py"
+    if panel.is_file():
+        import desktop
+        if desktop.registry().should_load(desktop.ID):
+            return panel
+    return CONTROLS
+
 STYLE = HOME/".config/niti-vala/styles/main.scss"
 LABELS = {"home":"Околица", "apps":"Приложения", "windows":"Окна", "style":"Оформление",
           "themes":"Темы", "shots":"Снимки экрана", "settings":"Настройки", "tools":"Инструменты",
@@ -137,7 +149,7 @@ def build_lists():
         pages["windows"].append(Row(w["title"] or w["app_id"] or tr("Окно"),"windows","focus",int(w["id"]),w["app_id"] or ""))
     for key, rows in shared_rows().items():
         pages[key].extend(rows)
-    if CONTROLS.is_file():
+    if CONTROLS.is_file() or control_window().is_file():
         pages["style"].append(Row(tr("Настроить Околицу"), "sliders", "profile", None,
                                   keywords="панель иконки околица okolitsa plugin"))
     if pages["themes"]:
@@ -231,7 +243,7 @@ def matches(pages, section, query):
 
 def dispatch(row):
     if row.kind == "profile":
-        return launch(sys.executable, "-I", "-B", CONTROLS)
+        return launch(sys.executable, "-I", "-B", control_window())
     if row.kind in ("takt", "tool"):
         target = applications.takt_command()
         if not target:

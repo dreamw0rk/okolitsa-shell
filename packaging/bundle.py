@@ -27,9 +27,9 @@ tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().
 retired = {"local-style.patch", "themes/niri-settings.patch", "themes/build-settings.sh",
            "check-switches.sh", "check-switches.vala"}
 files = {p: root / p for p in tracked if p and p not in retired}
-project = "okolitsa-shell-6.2.0"
-files["libokolitsa-menu.so"] = artifacts / "libokolitsa-menu.so"
-check_elf(files["libokolitsa-menu.so"].read_bytes(), "libokolitsa-menu.so")
+project = "okolitsa-shell-6.3.0"
+files["libokolitsa-shell.so"] = artifacts / "libokolitsa-shell.so"
+check_elf(files["libokolitsa-shell.so"].read_bytes(), "libokolitsa-shell.so")
 for name in ["Gtk4LayerShell-1.0.typelib", "NitiVala-source.tar.gz"]:
     files[name] = artifacts / name
 

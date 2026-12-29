@@ -64,6 +64,8 @@ for mode in desktop.THEMES:
     assert len(list(root.glob("*/*/*.svg")))==len(icons.APPS)+len(icons.SYMBOLS)
     print("OK",mode,len(icons.APPS),"apps",len(icons.SYMBOLS),"symbolic SVG")
 assert desktop.registry().should_load(desktop.ID)
-assert json.loads(desktop.PANEL.read_text())["zones"]["left"][0]==desktop.ID
+zones=json.loads(desktop.PANEL.read_text())["zones"]
+assert sum(zones.get(k,[]).count(desktop.ID) for k in ("left","center","right")) == 1
+assert not desktop.owned_widget(desktop.OLD_WIDGET)
 assert desktop.BINDS.read_text().count(desktop.TAG)==1
 print("OK Niti registry, panel zone and Niri binding")

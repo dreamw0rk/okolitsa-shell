@@ -63,7 +63,7 @@ def probe(mode):
                 path = d.ROOT / "niti" / lib
                 write(path, b"stub")
                 files[lib] = d.hashfile(path)
-            write(d.STATE / "install.json", json.dumps({"files": files}).encode())
+            write(d.STATE / "install.json", json.dumps({"files": files, "widget": "manual"}).encode())
             if mode == "conflict":
                 write(drop, CUSTOM)
             reg = Mock()
@@ -95,7 +95,9 @@ def probe(mode):
                 reg.is_enabled.return_value = value
 
             def register():
-                write(d.WIDGET / d.STAMP, b"owned")
+                module = d.WIDGET / "current" / ("lib" + d.ID + ".so")
+                write(module, b"stub")
+                write(d.WIDGET / d.STAMP, d.hashfile(module).encode())
                 reg.set_enabled(d.ID, True)
                 if mode == "concurrent":
                     write(d.PANEL, EDIT)
@@ -156,10 +158,73 @@ def probe(mode):
                 "drop-in": d.raw(drop) == (CUSTOM if mode == "conflict" else None),
                 "grid drop-in": d.raw(grid_drop) == (CUSTOM if mode in ("grid-race", "custom-off", "late-edit") else None),
                 "appgrid.json": not shell["GRID"].exists(),
-                "state.json": json.loads(shell["META"].read_bytes()) == {},
+                "state.json": json.loads(shell["META"].read_bytes()) == ({"paused_widget": True} if success else {}),
                 "main.scss": shell["MAIN"].read_bytes() == b"/* base */\n",
             }
             return [name for name, ok in after.items() if not ok]
+
+
+def probe_widget():
+    """Exercise a two-button migration and a failure after both files changed."""
+    with tempfile.TemporaryDirectory() as tmp, \
+         patch.dict(os.environ, HOME=tmp, XDG_RUNTIME_DIR=""), \
+         patch.dict(sys.modules, {"gi": Mock(), "gi.repository": Mock()}), \
+         patch.object(sys, "path", [str(ROOT), *sys.path]), \
+         patch("subprocess.run") as run:
+        from contextlib import ExitStack
+        import desktop as d
+        if d.HOME != Path(tmp) or d.LIVE:
+            raise RuntimeError("Expected an isolated profile")
+        shell = runpy.run_path(str(ROOT / "okolitsa-shell"))
+        write = shell["write"]
+        reg = Mock()
+        reg.is_enabled.return_value = False
+        reg.current_is_safe.return_value = True
+        module = d.OLD_WIDGET/"current"/("lib"+d.OLD_ID+".so")
+        write(module, b"old module")
+        write(d.OLD_WIDGET/d.STAMP, d.hashfile(module).encode())
+        write(d.WIDGET/"current/panel.py", b"catalog")
+        write(d.BINDS, BINDS)
+        write(d.ROOT/"menu.py", b"menu")
+        d.EXE.parent.mkdir(parents=True)
+        d.STATE.mkdir(parents=True)
+        both = b'{"zones":{"left":["clock","okolitsa-menu"],"center":["tray"],"right":["a","okolitsa-shell","b"]}}'
+        write(d.PANEL, both)
+        state = {"original_panel": PANEL.decode()}
+        with patch.object(d, "registry", return_value=reg):
+            with ExitStack() as undo:
+                change = d.ProfileChange(write, undo)
+                d.apply_commands(True, True, False, True, state.copy(), change)
+                if d.OLD_WIDGET.exists() or not d.EXE.is_symlink():
+                    raise AssertionError("Migration did not run")
+                # Leave the transaction without committing, as on a late error.
+            if (d.PANEL.read_bytes() != both or d.BINDS.read_bytes() != BINDS
+                    or d.EXE.is_symlink() or module.read_bytes() != b"old module"):
+                raise AssertionError("Migration rollback lost the original menu")
+            with ExitStack() as undo:
+                change = d.ProfileChange(write, undo)
+                d.apply_commands(True, True, False, True, state, change)
+                change.commit()
+            with ExitStack() as undo:
+                change = d.ProfileChange(write, undo)
+                d.apply_commands(False, True, False, False, state, change)
+                change.commit()
+        only_old = b'{"zones":{"center":["clock","okolitsa-menu","tray"]}}'
+        moved = d.updated_panel(only_old, True, {}, migrate=True)
+        foreign = d.updated_panel(only_old, True, {}, migrate=False)
+        collapsed = d.updated_panel(b'{"zones":{"left":["okolitsa-shell","okolitsa-shell"],"right":["okolitsa-shell"]}}', True, {})
+        result = {
+            "catalog position": json.loads(d.PANEL.read_bytes())["zones"] ==
+                {"left":["clock"],"center":["tray"],"right":["a",d.ID,"b"]},
+            "legacy slot": json.loads(moved)["zones"]["center"] == ["clock",d.ID,"tray"],
+            "foreign menu": d.OLD_ID in json.loads(foreign)["zones"]["center"],
+            "deduplicated": collapsed.count(d.ID.encode()) == 1,
+            "no consent changes": not (reg.set_enabled.called or reg.mark_consented.called or reg.activate.called),
+            "removed shortcut": not d.EXE.is_symlink() and d.BINDS.read_bytes() == BINDS,
+            "no second widget": not d.OLD_WIDGET.exists() and (d.WIDGET/"current/panel.py").is_file(),
+            "isolated": all(c.args[0][:2] == ["niri","validate"] for c in run.call_args_list),
+        }
+        return [name for name, ok in result.items() if not ok]
 
 
 def probe_stock():
@@ -230,8 +295,9 @@ def probe_stock():
 if __name__ == "__main__":
     failed = False
     for case in ("stock-apps", "control", "conflict", "concurrent", "binds", "grid-race",
-                 "custom-off", "state", "late-edit", "restart", "stock"):
-        differences = probe_stock() if case == "stock" else probe(case)
+                 "custom-off", "state", "late-edit", "restart", "stock", "widget"):
+        special = {"stock": probe_stock, "widget": probe_widget}
+        differences = special[case]() if case in special else probe(case)
         print(case, "FAIL — " + ", ".join(differences) if differences else "OK")
         failed |= bool(differences)
     sys.exit(int(failed))

@@ -12,7 +12,7 @@ import tarfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 NAME = "okolitsa-shell"
-VERSION = "6.2.0"
+VERSION = "6.3.0"
 ARCH = {"aarch64": 183, "x86_64": 62}
 DATA = (
     "manage.py", "stock_settings.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",
@@ -20,7 +20,7 @@ DATA = (
     "okolitsa-gtk.path", "okolitsa-gtk.service",
     "LICENSES/Gtk4LayerShell-LICENSE", "LICENSES/Niti-LICENSE",
 )
-NATIVE = ("libokolitsa-menu.so",)
+NATIVE = ()
 
 
 def digest(body):

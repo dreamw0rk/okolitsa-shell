@@ -2,7 +2,7 @@
 
 Этот выпуск устанавливается через штатное управление расширениями Niti. Источник добавляется один раз по ссылке на репозиторий. Для установки нужен профиль Niti с поддержкой подписанных релизов Forgejo, на базе NitiVala 7d88b11. Поддерживаются x86_64 и aarch64. В профиле minimal служба расширений отключена.
 
-В ветке разработки архивы используют системные библиотеки Niti и [штатный NiriSettings](../../docs/guide.md#штатные-настройки). В 6.2.0 действуют правила ниже. [Обновление профиля и выбор сетки](../../docs/guide.md#штатная-сетка-и-обновление-с-620).
+В ветке разработки [один виджет управляет и меню, и оформлением](../../docs/guide.md#один-виджет-на-панели). Архивы используют системные библиотеки Niti и [штатный NiriSettings](../../docs/guide.md#штатные-настройки). В 6.2.0 действуют правила ниже. [Обновление профиля и выбор сетки](../../docs/guide.md#штатная-сетка-и-обновление-с-620).
 
 ## Подключение
 
@@ -42,14 +42,14 @@ python3 packaging/check.py --release dist/niti-6.2.0
 
 Новые архивы включают [текст GPLv3](../../LICENSE) и [уведомление GPL-3.0-or-later](../../NOTICE). Для побайтового воспроизведения опубликованного выпуска 6.2.0 используйте исходники по тегу [niti-6.2.0](https://github.com/dreamw0rk/okolitsa-shell/tree/niti-6.2.0).
 
-За основу взяты [исходники и нативные компоненты](SOURCES.md) 6.2.0. В каждом из двух сборочных окружений ALT нужны заголовки и vapi Niti.Widget API 1, GTK 4, libpeas 2, Vala, JSON-GLib и GCC. Выполните `bash packaging/niti/build-widget.sh`. Сохраните `libokolitsa-shell.so` из каталога сценария в соответствующую папку `binaries/aarch64/` или `binaries/x86_64/` вместе с исполняемыми файлами штатного комплекта. В ветке разработки для каждой архитектуры нужны только `libokolitsa-shell.so`, `libokolitsa-menu.so` и `Gtk4LayerShell-1.0.typelib`.
+За основу взяты [исходники и нативные компоненты](SOURCES.md) 6.2.0. В каждом из двух сборочных окружений ALT нужны заголовки и vapi Niti.Widget API 1, GTK 4, libpeas 2, Vala, JSON-GLib и GCC. Выполните `bash packaging/niti/build-widget.sh`. Сохраните `libokolitsa-shell.so` из каталога сценария в соответствующую папку `binaries/aarch64/` или `binaries/x86_64/` вместе с исполняемыми файлами штатного комплекта. В ветке разработки для каждой архитектуры нужны только `libokolitsa-shell.so` и `Gtk4LayerShell-1.0.typelib`.
 
 Из корня репозитория в отдельном каталоге выпуска подготовьте два архива и манифест. Используйте приватный ключ, соответствующий опубликованному открытому ключу.
 
 ```sh
-python3 packaging/niti/package.py binaries dist/niti-6.2.0
-minisign -S -s "$HOME/.minisign/okolitsa-shell.key" -m dist/niti-6.2.0/plugin.json dist/niti-6.2.0/*.tar.gz
-python3 packaging/niti/verify.py dist/niti-6.2.0 --profile
+python3 packaging/niti/package.py binaries dist/niti-6.3.0
+minisign -S -s "$HOME/.minisign/okolitsa-shell.key" -m dist/niti-6.3.0/plugin.json dist/niti-6.3.0/*.tar.gz
+python3 packaging/niti/verify.py dist/niti-6.3.0 --profile
 ```
 
 Для последней команды нужен тестовый сеанс с NitiPluginReg, GTK 4, libadwaita, PyGObject, Dart Sass и конфигурацией Niri. Проверка доверия проводится только во временной папке, от обычного пользователя. Запускайте проверку на каждой архитектуре. В стабильный релиз Forgejo с тегом `v6.2.0` должны попасть шесть файлов — `plugin.json`, два архива и отдельная подпись `.minisig` каждого файла. Нельзя переименовывать вложения, менять байты после подписания или добавлять приватный ключ в репозиторий.

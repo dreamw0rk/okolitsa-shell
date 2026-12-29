@@ -132,7 +132,7 @@ class Panel(Adw.Application):
         while child := self.box.get_first_child():
             self.box.remove(child)
         installed = RECORD.is_file()
-        version = Gtk.Label(label=tr("NITI   /   ОКОЛИЦА   6.2.0"), xalign=0)
+        version = Gtk.Label(label=tr("NITI   /   ОКОЛИЦА   6.3.0"), xalign=0)
         version.add_css_class("version")
         self.box.append(version)
         title = Gtk.Label(label=tr("Оформление установлено") if installed else tr("Оформление рабочего стола"),
@@ -179,6 +179,8 @@ class Panel(Adw.Application):
                     row.set_sensitive(current)
                 if key == "settings":
                     row.set_subtitle(tr("Стиль штатного окна «Утро». Перезапустите «Настройки» после изменения."))
+                if key == "commands":
+                    row.set_subtitle(tr("Левый клик и Super + Alt + Пробел открывают меню. Правый клик или Shift+F10 — настройки."))
                 self.rows[key] = row
                 group.add(row)
             top = Gtk.Box(spacing=10)
@@ -241,8 +243,8 @@ class Panel(Adw.Application):
             "stock": tr("Избранное и папки сохранятся. Отдельная полоса избранного и Ctrl+D в сетке могут исчезнуть. Прежние библиотеки останутся в профиле для возврата."),
             "legacy": tr("Панель и сетка снова загрузят сохранённые библиотеки Околицы. Они могут быть несовместимы с обновлённой Niti."),
             "apply": tr("Компоненты, для которых снят выбор, будут отключены."),
-            "upgrade": tr("Будут обновлены файлы оформления в вашем профиле с сохранением выбора компонентов."),
-            "uninstall": tr("Стили и отдельная кнопка меню будут удалены. Этот виджет управления останется в Niti."),
+            "upgrade": tr("Выбор компонентов сохранится. Вместо двух кнопок останется один виджет Околицы."),
+            "uninstall": tr("Стили и сочетание клавиш будут удалены. Виджет останется в Niti и откроет управление по клику."),
         }
         if action in ("install", "upgrade", "uninstall"):
             from stock_settings import owned_entries

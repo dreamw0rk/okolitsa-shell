@@ -34,7 +34,7 @@ def verify():
     Adw.init()
     home = Path.home()
     assert home != original
-    state = P.PluginRegInstallState.new(str(home/"extensions"))
+    state = P.PluginRegInstallState.new(str(home/".local/share/niti-vala/extensions"))
     trust = P.PluginRegTrustStore.new(str(home/"test-trust.json"))
     verifier = P.PluginRegMinisignVerifier.new()
     installer = P.PluginRegPluginInstaller.new(state, trust, verifier)
@@ -83,6 +83,12 @@ def verify():
     assert info and engine.load_plugin(info)
     widget = engine.create_extension(info, NitiWidget.Widget, [], [])
     assert isinstance(widget.get_root(), Gtk.Button)
+    if signed.version != "6.2.0":
+        button = widget.get_root()
+        controllers = list(button.observe_controllers())
+        assert button.has_css_class("okolitsa-key")
+        assert any(isinstance(c, Gtk.GestureClick) and c.get_button() == 3 for c in controllers)
+        assert any(isinstance(c, Gtk.EventControllerKey) for c in controllers)
     print("OK signed install and real libpeas widget", arch, signed.version)
     spec = importlib.util.spec_from_file_location("panel",current/"panel.py")
     panel = importlib.util.module_from_spec(spec)
@@ -96,6 +102,7 @@ def verify():
     if (current/"profile/stock_settings.py").is_file():
         assert panel.plan("install")[-1] == "install"
         assert not (current/"profile/niri-settings").exists()
+        assert list(current.glob("**/*.so")) == [module]
     else:
         assert panel.plan("install")[-1] == "--styles-only"
     app.confirm("install")
@@ -122,6 +129,11 @@ def verify():
             subprocess.run(panel.plan(action,selected), cwd=current/"profile",check=True,timeout=65)
         do("install")
         app.refresh()
+        if (current/"profile/stock_settings.py").is_file():
+            assert state.should_load(signed.id)
+            assert not state.current_version("okolitsa-menu")
+            assert not (home/".local/share/okolitsa-shell/libokolitsa-shell.so").exists()
+            assert not (home/".local/share/okolitsa-shell/libokolitsa-menu.so").exists()
         assert len(app.rows) == 14 and all(r.get_active() for r in app.rows.values())
         if json.loads(panel.RECORD.read_text()).get("version", 0) >= 7:
             assert subprocess.check_output([panel.HELPER,"grid","status"],text=True).strip() == "stock"
@@ -134,6 +146,7 @@ def verify():
         app.refresh()
         assert {k for k,v in app.rows.items() if v.get_active()}=={"panel","shade","icons"}
         do("uninstall")
+        assert state.should_load(signed.id)
         assert all(f.read_bytes()==v for f,v in saved.items())
         assert not panel.RECORD.exists() and not panel.HELPER.exists()
         print("OK 14 components, user selection, update and rollback")

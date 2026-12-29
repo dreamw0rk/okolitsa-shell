@@ -972,7 +972,7 @@ $raised: color.mix(c.$on_surface, c.$surface, 6%);
 }
 
 @mixin commands {
-  .bar .left-widgets .okolitsa-key {
+  .bar .okolitsa-key {
     padding: 0 5px;
     margin: 0 5px 0 0;
     border-radius: $corner;

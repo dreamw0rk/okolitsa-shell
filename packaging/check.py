@@ -79,7 +79,7 @@ def verify(directory):
     doc = json.loads(manifest.read_bytes())
     require(doc["publisher"] == PKG["publisher"](), "Unexpected publisher")
     require(doc["schema"] == doc["panel_api"] == 1 and doc["type"] == "widget", "Wrong API")
-    require(doc["id"] == PKG["NAME"] and doc["version"] == PKG["VERSION"], "Wrong release")
+    require(doc["id"] == PKG["NAME"] and doc["version"] in ("6.2.0", PKG["VERSION"]), "Wrong release")
     arches = {arch + "-linux-gnu": machine for arch, machine in PKG["ARCH"].items()}
     require(len(doc["artifacts"]) == len(arches), "Unexpected number of archives")
     for entry in doc["artifacts"]:
@@ -101,6 +101,11 @@ def verify(directory):
                 require(name in names, name)
             binaries = ["libokolitsa-shell.so", *("profile/"+n for n in PKG["NATIVE"])]
             # The published 6.2.0 archives predate the separation. Still verify both ELF files.
+            if doc["version"] == "6.2.0":
+                binaries.append("profile/libokolitsa-menu.so")
+            else:
+                require({n for n in names if ".so" in Path(n).suffixes} == {"libokolitsa-shell.so"},
+                        "Expected one native widget in the package")
             overrides = {n for n in names if Path(n).name.startswith("libniti-")}
             if doc["version"] == "6.2.0" and overrides:
                 binaries.extend(["profile/libniti-launcher-1.0.so.0", "profile/libniti-applications-1.0.so.0"])

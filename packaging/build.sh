@@ -38,7 +38,7 @@ tar xzf NitiVala-source.tar.gz --strip-components=2 -C /api NitiVala/api/niti-wi
 echo "88933c135e226eb550d7a740beb98b3722d53ac75798d4aa8d0da519db832844  /api/niti-widget.vala" | sha256sum -c -
 apt-get install -y pkg-config gcc binutils vala libgtk4-devel libpeas2-devel libgtk4-layer-shell-gir
 bash build-widget.sh
-cp libokolitsa-menu.so /usr/lib64/girepository-1.0/Gtk4LayerShell-1.0.typelib /artifacts/
+cp libokolitsa-shell.so /usr/lib64/girepository-1.0/Gtk4LayerShell-1.0.typelib /artifacts/
 BUILD
 docker cp "$c":/artifacts/. "$work/"
 python3 packaging/bundle.py "$arch" "$work"

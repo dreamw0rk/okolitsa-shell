@@ -73,7 +73,11 @@ with tempfile.TemporaryDirectory() as temp:
     run(helper, "grid", "legacy", ok=False)
     assert not any(f.exists() for f in dropins)
     assert "Mod+Alt+Space" in (niri/"binds.kdl").read_text()
-    assert json.loads((cfg/"panel.json").read_text())["zones"]["left"][0]=="okolitsa-menu"
+    assert json.loads((cfg/"panel.json").read_text())["zones"]["left"][0]=="okolitsa-shell"
+    extensions = user/".local/share/niti-vala/extensions"
+    widget = extensions/"okolitsa-shell"
+    legacy = extensions/"okolitsa-menu"
+    assert (widget/"current/libokolitsa-shell.so").is_file() and not legacy.exists()
     assert (user/".local/share/icons/Okolitsa-Light/scalable/apps/kitty.svg").exists()
     for mode, ink, tile in [("Light","#096b5c","#d5f3e9"),("Dark","#75e2c6","#123934")]:
         icon=user/f".local/share/icons/Okolitsa-{mode}/scalable/apps/org.okolitsa.Takt.svg"
@@ -92,6 +96,8 @@ with tempfile.TemporaryDirectory() as temp:
     run(helper, "set", "notifications")
     run(sys.executable, here/"manage.py", "upgrade")
     assert run(helper, "status") == "notifications"
+    assert (widget/"enabled").read_text().strip() == "1"
+    assert not (user/".local/bin/okolitsa-menu").is_symlink()
     run(helper, "off")
     run(sys.executable, here/"manage.py", "upgrade")
     assert run(helper, "status") == "off"
@@ -152,6 +158,7 @@ with tempfile.TemporaryDirectory() as temp:
     run(helper, "on")
     run(sys.executable, here/"manage.py", "uninstall")
     assert not settings.exists() and not controls.exists() and hash_file(main) == previous
+    assert not widget.exists() and not legacy.exists()
     assert gtk.read_text() == baseline
     assert json.loads(grid.read_text()) == custom and not helper.exists()
     print("OK uninstall, previous settings and style restored byte for byte")
@@ -189,6 +196,7 @@ with tempfile.TemporaryDirectory() as temp:
         run(sys.executable, previous_installer, "install")
         old_files = {p.name:p.read_bytes() for p in (entry, autostart, settings)}
         run(helper, "set", "panel", "apps")
+        assert (legacy/"current/libokolitsa-menu.so").exists()
         old_services = [f.read_bytes() for f in dropins]
         old_libs = {p:hash_file(p) for p in libraries.iterdir()}
         assert len(old_libs) == 2 and all(b"LD_LIBRARY_PATH=" in d for d in old_services)
@@ -198,7 +206,11 @@ with tempfile.TemporaryDirectory() as temp:
         assert "niri-settings" not in json.loads(meta.read_text())["files"]
         assert controls.is_file() and catalog.read_bytes() == b'{"00-okolitsa":{},"omarchy-test":{}}'
         assert {p.name:p.read_bytes() for p in backups.glob("*/*")} == old_files
+        assert not legacy.exists() and (widget/"current/libokolitsa-shell.so").is_file()
+        assert not (controls.parent/"libokolitsa-menu.so").exists()
+        assert json.loads((cfg/"panel.json").read_bytes())["zones"]["left"][0] == "okolitsa-shell"
         print("OK previous Settings executable, launcher and autostart archived, catalog intact")
+        print("OK old menu migrated to the sole unified widget")
         assert run(helper, "status") == "panel apps"
         assert run(helper, "grid", "status") == "legacy"
         run(helper, "set", "panel")

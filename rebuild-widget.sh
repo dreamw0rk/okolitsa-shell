@@ -17,7 +17,9 @@ else
     curl -fsSL --retry 2 https://altlinux.space/plafonlinux/NitiVala/raw/commit/7d88b11838948a76037fc4aabbcf9ad3a26b1150/api/niti-widget.vala |
         docker exec -i "$c" bash -ec 'cat >/api/niti-widget.vala'
 fi
-docker cp menu-widget.vala "$c":/widget/
+src=packaging/niti/widget.vala
+[[ -f "$src" ]] || src=widget.vala
+docker cp "$src" "$c":/widget/
 docker cp build-widget.sh "$c":/widget/
 docker exec -i "$c" bash -se <<'BUILD'
 echo "88933c135e226eb550d7a740beb98b3722d53ac75798d4aa8d0da519db832844  /api/niti-widget.vala" |sha256sum -c -
@@ -26,5 +28,5 @@ apt-get update
 apt-get install -y pkg-config vala gcc libgtk4-devel libpeas2-devel libgtk4-layer-shell-gir
 bash /widget/build-widget.sh
 BUILD
-docker cp "$c":/widget/libokolitsa-menu.so .
+docker cp "$c":/widget/libokolitsa-shell.so .
 docker cp "$c":/usr/lib64/girepository-1.0/Gtk4LayerShell-1.0.typelib .
