@@ -59,6 +59,7 @@ def names():
 reload_language()
 
 EN = {
+    "Карман": "Pocket",
     "Осталось {} мин": "{} min left",
     "Фокус на {} мин": "Focus for {} min",
     "Завершить фокус": "End focus",

@@ -57,6 +57,21 @@ class Integration(unittest.TestCase):
         entry.get_selection_bounds.return_value = (0, 4)
         self.assertFalse(menu.can_enter(entry, masks(0)))
 
+    def test_optional_pocket_action(self):
+        info = Mock()
+        self.desktop.return_value = info
+        for lang in ("ru", "en"):
+            ui.save(lang)
+            for enabled in (False, True):
+                info.list_actions.return_value = ["Pocket"] if enabled else []
+                pages = menu.build_lists()
+                for query in ("карман", "pocket", "такт карман"):
+                    hits = menu.matches(pages, "home", query)
+                    self.assertEqual([row.value for row in hits], [("pocket",)] if enabled else [])
+                    if enabled:
+                        menu.dispatch(hits[0])
+                        self.emit.assert_called_with("/usr/bin/flatpak", "run", applications.FLATPAK_ID, "pocket")
+
     def test_integrations(self):
         applications.NATIVE.parent.mkdir()
         for language in ("ru", "en"):
@@ -65,7 +80,7 @@ class Integration(unittest.TestCase):
                 with self.subTest(language=language,native=native,flatpak=flatpak):
                     applications.NATIVE.touch()
                     applications.NATIVE.chmod(0o700 if native else 0o600)
-                    self.desktop.return_value = object() if flatpak else None
+                    self.desktop.return_value = Mock(list_actions=Mock(return_value=[])) if flatpak else None
                     pages = menu.build_lists()
                     for q in ("звук","sound"):
                         self.assertEqual(menu.matches(pages,"home",q)[0].value, "audio")

@@ -30,6 +30,16 @@ def takt_command():
     return ()
 
 
+def supports_pocket(native):
+    # Discover Takt's optional action without starting the launcher or patching Niti.
+    if native:
+        desktop = Path.home()/".local/share/applications/org.okolitsa.Takt.desktop"
+        info = GioUnix.DesktopAppInfo.new_from_filename(str(desktop)) if desktop.is_file() else None
+    else:
+        info = GioUnix.DesktopAppInfo.new(FLATPAK_ID + ".desktop")
+    return bool(info and "Pocket" in info.list_actions())
+
+
 def title(app):
     return tr(TITLES[app.get_id()]) if app.get_id() in TITLES else app.get_display_name()
 

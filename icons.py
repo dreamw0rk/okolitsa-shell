@@ -4,6 +4,7 @@ import json
 
 # Paths contain no text, fonts or external images. A partial set inherits Runy.
 PATHS = {
+    "pocket":"M3 5h18v8c0 4-4.5 7-9 8-4.5-1-9-4-9-8ZM7.5 10l4.5 4.5 4.5-4.5",
     "notes":"M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 21v-6h6M8 8h8M8 12h4",
     "chat":"M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-6 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6",
     "smile":"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9v1m6-1v1M8.5 14a4 4 0 0 0 7 0",

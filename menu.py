@@ -112,6 +112,8 @@ def build_lists():
             ("Символы", "emoji", "emoji эмодзи"),
             ("Настройки лаунчера", "settings", "preferences"),
         ]
+        if applications.supports_pocket(native):
+            actions.insert(1, ("Карман", "pocket", "полка файлы перетащить shelf drag drop"))
         if native:
             actions.extend([("Буфер", "clipboard", "clipboard"),
                             ("Расписание", "calendar", "schedule")])
