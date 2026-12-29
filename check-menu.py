@@ -24,8 +24,8 @@ for section,items in lists.items():
             assert item.value.should_show()
 print("Menu sections",[(k,len(v)) for k,v in lists.items()])
 for term,kind,printed in [
-    ("tok","theme","Tokyo Night"),("диски","launch","Диски GNOME"),
-    ("звук","settings","Звук"),("kitty","launch","Терминал kitty"),
+    ("tok","theme","Tokyo Night"),
+    ("звук","settings","Звук"),
     ("ыуеештпы","open","Настройки"),("настр","open","Настройки"),
     ("calendar","popup","Календарь"),("wifi","settings","Сеть"),
     ("wallpaper","settings","Выбрать обои"),
@@ -38,22 +38,13 @@ for term,kind,printed in [
     pick=matches[0]
     assert (pick.kind,pick.title)==(kind,tr(printed)),(term,pick)
     print("OK",term,printed)
-assert len({r.title for r in menu.matches(lists,"home","диски") if r.kind=='launch'})==2
 assert not menu.matches(lists,"home","@xyz?789")
 assert menu.Layer.is_supported()
 settings=json.loads(menu.command("nitisetctl","ui","pages"))['pages']
 assert {menu.page_id(x.value) for x in lists["settings"] if x.kind=="settings"}=={x["id"] for x in settings}
-apps=[r.value for r in lists["apps"] if r.kind=="launch"]
-assert len(apps)==len(set(menu.applications.identity(a) for a in apps))
-assert len(apps)==len(set(menu.applications.key(a) for a in apps))
-all_apps=[a for a in menu.Gio.AppInfo.get_all() if a.should_show() and a.get_id() and a.get_id() not in menu.applications.LAUNCHERS]
-assert set(map(menu.applications.identity,apps))==set(map(menu.applications.identity,all_apps))
-pins=[value for value in menu.applications.pinned() if value in set(map(menu.applications.key,apps))]
-assert list(map(menu.applications.key,apps[:len(pins)]))==pins
-if menu.applications.takt_command():
-    assert len(menu.matches(lists,"home","takt"))==1
-    print("OK Takt")
-print("OK",len(apps),"unique entries,",len(pins),"shared favorites")
+assert not any(row.kind in ("launch","focus","timer") for row in lists["apps"] + lists["windows"])
+assert lists["home"][0].value == (("search",) if menu.applications.takt_command() else "Launcher")
+print("OK shortcuts without an application or window index")
 for mode in desktop.THEMES:
     root=desktop.ICONS/mode
     for file in root.glob("*/*/*.svg"):

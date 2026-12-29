@@ -29,14 +29,15 @@ PAYLOADS.update({"settings.css": ROOT/"settings.css", "surface.css": ROOT/"surfa
 EXTRAS = ("settings.css", "surface.css", "okolitsa-gtk.path", "okolitsa-gtk.service")
 
 
-ADDITIONS = ("controls.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "Gtk4LayerShell-1.0.typelib")
+ADDITIONS = ("controls.py", "okolitsa_i18n.py", "desktop_commands.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "Gtk4LayerShell-1.0.typelib")
 EXTRAS = EXTRAS + ADDITIONS
 PAYLOADS.update({name: ROOT/name for name in ADDITIONS})
 
 
 MODULE = "libokolitsa-shell.so"
 LEGACY = "libokolitsa-menu.so"
-PAYLOADS.update({name: ROOT/name for name in (MODULE, LEGACY)})
+OLD_TIMER = "focus_timer.py"
+PAYLOADS.update({name: ROOT/name for name in (MODULE, LEGACY, OLD_TIMER)})
 GRIDLIBS = ("libniti-launcher-1.0.so.0", "libniti-applications-1.0.so.0")
 # Only upgrades from older releases can own these files. Never install or replace them.
 PAYLOADS.update({name: ROOT/"niti"/name for name in GRIDLIBS})
@@ -120,7 +121,7 @@ def apply_profile(action, record):
             sys.path.insert(0, str(ROOT))
             import desktop
             desktop.uninstall()
-        for name in (*EXTRAS, *GRIDLIBS, MODULE, LEGACY):
+        for name in (*EXTRAS, *GRIDLIBS, MODULE, LEGACY, OLD_TIMER):
             if name in record["files"]: PAYLOADS[name].unlink()
         if "okolitsa-gtk.path" in record["files"] and os.getenv("XDG_RUNTIME_DIR"):
             import pwd
@@ -161,7 +162,7 @@ def apply_profile(action, record):
         if PAYLOADS[key].is_symlink() or (PAYLOADS[key].exists() and key not in record.get("files", {})):
             sys.exit(tr("Существующий файл {file}").format(file=PAYLOADS[key]))
     if updating:
-        retired = [n for n in (LEGACY, MODULE) if n in record["files"] and n not in names]
+        retired = [n for n in (LEGACY, MODULE, OLD_TIMER) if n in record["files"] and n not in names]
         old = {p: p.read_bytes() if p.exists() else None for p in (PAYLOADS[n] for n in names + retired)}
         old[RECORD] = RECORD.read_bytes()
         before = subprocess.check_output([HELPER, "status"], text=True).strip().split()

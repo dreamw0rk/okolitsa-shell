@@ -234,6 +234,9 @@ def configure(parts, grid_mode=None):
 
 
 def main():
+    if sys.argv[1:2] == ["actions"] and os.getuid() != 0:
+        from desktop_commands import main as actions
+        sys.exit(actions(sys.argv[2:]))
     cli = argparse.ArgumentParser(description=tr("Оформление рабочего стола Niti"))
     cli.add_argument("action", choices=["on", "off", "status", "set", "gtk-sync", "grid"])
     cli.add_argument("parts", nargs="*", metavar="|".join(PARTS))

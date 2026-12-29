@@ -17,11 +17,10 @@ class Integration(unittest.TestCase):
         self.addCleanup(ui.reload_language)
         self.enterContext(patch.object(ui, "FILE", self.root/"config/language"))
         self.enterContext(patch.object(applications, "NATIVE", self.root/"bin/takt"))
-        self.enterContext(patch.object(applications, "PINS", self.root/"pins"))
-        self.enterContext(patch.object(menu, "live_windows", return_value=[]))
+        self.enterContext(patch.object(menu, "live_windows", side_effect=AssertionError("window index in menu")))
         self.enterContext(patch.object(menu, "read_json", return_value={}))
         self.enterContext(patch.object(applications.shutil, "which", return_value="/usr/bin/flatpak"))
-        self.enterContext(patch.object(applications.Gio.AppInfo, "get_all", return_value=[]))
+        self.enterContext(patch.object(applications, "shortcut", return_value=None))
         self.desktop = self.enterContext(patch.object(applications.GioUnix.DesktopAppInfo, "new"))
         self.emit = self.enterContext(patch.object(menu, "launch"))
 
@@ -83,6 +82,21 @@ class Integration(unittest.TestCase):
                     if enabled:
                         menu.dispatch(hits[0])
                         self.emit.assert_called_with("/usr/bin/flatpak", "run", applications.FLATPAK_ID, "pocket")
+
+    def test_search_and_focus_are_handoffs(self):
+        with patch.object(applications, "takt_command", return_value=("/test/takt",)), \
+             patch.object(applications, "takt_entry", return_value=Mock(list_actions=lambda: ["Search", "Focus"])):
+            pages = menu.build_lists()
+            menu.dispatch(pages["home"][0])
+            self.emit.assert_called_once_with("/test/takt", "search")
+            hits = menu.matches(pages, "home", "фокус")
+            self.assertEqual(len(hits), 1)
+            menu.dispatch(hits[0])
+            self.emit.assert_called_with("/test/takt", "commands", "focus")
+            self.assertFalse(any(r.kind in ("timer", "focus") for rows in pages.values() for r in rows))
+        with patch.object(applications, "takt_command", return_value=()):
+            pages = menu.build_lists()
+            self.assertEqual((pages["home"][0].kind, pages["home"][0].value), ("popup", "Launcher"))
 
     def test_integrations(self):
         applications.NATIVE.parent.mkdir()

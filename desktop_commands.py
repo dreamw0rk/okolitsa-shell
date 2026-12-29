@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
 sys.path.insert(0, str(ROOT))
 from okolitsa_i18n import EN, tr
-import focus_timer
+import subprocess
 
 CATALOG = HOME/".local/share/okolitsa-themes/catalog.json"
 THEME = HOME/".local/bin/okolitsa-theme"
@@ -56,20 +56,10 @@ class Row:
     keywords: str = ""
     section: str = ""
     colors: tuple = ()
-    remaining: int = 0
-
-
-def focus_row(value, minutes=0):
-    if value == "stop":
-        title = tr("Завершить фокус")
-    else:
-        title = tr("Фокус на {} мин").format(value)
-    hint = tr("Осталось {} мин").format(minutes) if minutes else ""
-    return Row(title, "moon", "timer", value, hint, "focus фокус тишина quiet do not disturb", "system", remaining=minutes)
 
 
 def shared_rows():
-    """The menu and Takt consume the same action definitions, including availability."""
+    """Shortcuts in the local menu. Only theme actions cross the application boundary."""
     pages = {
         "style": [],
         "themes": [],
@@ -88,9 +78,6 @@ def shared_rows():
             Row(tr("Диагностика"), "monitor", "settings", "diag"),
         ],
     }
-    if focus_timer.supported():
-        minutes = focus_timer.remaining()
-        pages["system"].append(focus_row("stop" if minutes else "25", minutes))
     selected = read_json(THEME_KEY)
     selected = selected.get("theme") if isinstance(selected, dict) else None
     catalog = read_json(CATALOG)
@@ -122,61 +109,43 @@ def shared_rows():
 
 
 def catalogue():
-    # Only explicitly shared actions are exported. Never export app launchers,
-    # private window titles, arbitrary commands, or destructive power actions.
-    rows = {}
-    for section, items in shared_rows().items():
-        for row in items:
-            key = row.kind + "/" + str(row.value or "show")
-            if key in rows:
-                rows[key].keywords += " " + row.keywords + " " + row.title
-                continue
-            row.section = section
-            rows[key] = row
-    return rows
+    # Keep v1 available for earlier clients without exporting the local menus.
+    return {row.kind + "/" + row.value: row
+            for items in shared_rows().values() for row in items
+            if row.kind in ("theme", "wall")}
 
 
 def describe(key, row):
-    # CLI output is always bilingual, regardless of the menu language.
     name = row.title
     en = EN.get(name, name) if row.kind != "theme" else name
-    if row.kind == "timer" and row.value != "stop":
-        en = EN["Фокус на {} мин"].format(row.value)
     if row.kind == "theme" and row.value == "00-okolitsa":
         en = "Okolitsa"
     data = dict(id=key, ru=name, en=en, keywords=row.keywords, icon=row.icon, active=row.hint=="✓")
     if row.kind == "theme":
         data["colors"] = row.colors
-    if row.remaining:
-        data["remaining"] = row.remaining
     return data
 
 
 def resolve(key):
-    if re.fullmatch(r"timer/[0-9]{1,3}", key):
-        duration = int(key.split("/")[1])
-        if 1 <= duration <= 180 and focus_timer.supported() and not focus_timer.active():
-            return focus_row(str(duration))
-        return None
     return catalogue().get(key)
 
 
 def main(args):
     if args == ["list"]:
         import okolitsa_i18n
-        okolitsa_i18n.language="ru"
-        print(json.dumps(dict(version=1, commands=[describe(k, row) for k,row in catalogue().items()]),
+        okolitsa_i18n.language = "ru"
+        print(json.dumps(dict(version=1, commands=[describe(k, r) for k, r in catalogue().items()]),
                          ensure_ascii=False))
         return 0
-    if len(args)==2 and args[0]=="run":
-        row=resolve(args[1])
+    if len(args) == 2 and args[0] == "run":
+        row = resolve(args[1])
         if row:
-            if row.kind == "timer":
-                focus_timer.change(row.value)
-            else:
-                import menu
-                menu.dispatch(row)
-            return 0
+            args = ["set", row.value] if row.kind == "theme" else [row.value]
+            try:
+                subprocess.run([THEME, *args], check=True, timeout=12)
+                return 0
+            except (OSError, subprocess.SubprocessError):
+                return 1
     return 2
 
 

@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - name: Исходники, ссылки, темы и значки
         run: python3 packaging/check.py
-      - name: Каталог рабочего стола и таймер фокуса
+      - name: Команды тем и обоев
         run: python3 -B test-commands.py
       - name: Откат профиля и возврат штатных настроек
         run: python3 -I -B tools/audit-profile.py

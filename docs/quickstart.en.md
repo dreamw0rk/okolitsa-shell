@@ -10,7 +10,7 @@ Type `takt pocket` in the command menu. The shortcut is offered only if the sele
 
 ## Preview · Command search
 
-Type `>` in search to see commands. Try `> theme nord`, `> wallpaper`, `> focus 45`, `> focus stop` or `> updates`. Desktop actions require the updated Okolitsa profile and a Niti session. The focus timer preserves an existing Do Not Disturb setting. The theme gallery is optional.
+Open Universal Search in the menu, then type `>` in Takt. Without Takt, the menu opens Niti search. Try `> theme nord`, `> wallpaper`, `> focus 45`, `> focus stop` or `> updates`. Takt owns desktop actions and focus. Only theme and wallpaper actions come from the optional profile. The focus timer preserves an existing Do Not Disturb setting. The theme gallery is optional.
 
 ## Install from the Niti catalog
 
@@ -30,7 +30,7 @@ You need a running Niti session with Forgejo release support, the `balanced` or 
 
 3. Click the sliders icon on the panel. You can open the menu immediately. Select **Установить оформление** to apply the desktop profile. This can restart the panel and app grid. The widget runs inside the panel process and can read and write files, use the session bus and run commands as your user.
 
-Once the profile is installed, press **Super + Alt + Space** for commands and **Super + G** for the app grid. Use **Ctrl + D** in the command menu to toggle a favorite. The [Omarchy gallery](../themes/README.md) is optional.
+Once the profile is installed, press **Super + Alt + Space** for commands and **Super + G** for the app grid. Use **Ctrl + D** in Takt search to toggle a favorite. The [Omarchy gallery](../themes/README.md) is optional.
 
 **Development builds.** A single triangle button opens the menu on left-click and the controls on right-click or Shift+F10. Before setup and when commands are off, left-click opens the controls too. Update the catalog extension first, then update the installed profile. The existing catalog button keeps its position, falling back to the old menu position. System pages open in the distribution’s NiriSettings. Use **Super + Alt + Space → Appearance → Configure Okolitsa** to manage the profile. Before upgrading, quit Settings with Ctrl+Q. The upgrade backs up managed launchers and the verified old executable under `~/.local/state/okolitsa-shell/legacy-settings/`. Yantar keeps the palettes and wallpapers. Stock Settings shows color swatches.
 

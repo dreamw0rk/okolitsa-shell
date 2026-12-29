@@ -26,8 +26,7 @@ import okolitsa_i18n as locale_ui
 from okolitsa_i18n import tr
 
 from desktop_commands import (CATALOG, THEME, THEME_KEY, SETTINGS, Row, read_json,
-                              page_id, shared_rows, focus_row)
-import focus_timer
+                              page_id, shared_rows)
 
 CONTROLS = HOME/".local/share/okolitsa-shell/controls.py"
 
@@ -99,6 +98,18 @@ def overlay(title,icon,target,hint="",words=""):
     return Row(title,icon,"popup",target,hint,words)
 
 
+def legacy_focus():
+    # Only an already running 6.x unit may still need the old Stop shortcut.
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime or not (Path(runtime)/"okolitsa-focus.json").is_file():
+        return False
+    try:
+        return subprocess.run(["systemctl","--user","is-active","--quiet","okolitsa-focus.service"],
+                              timeout=2, capture_output=True).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def build_lists():
     pages = {k:[] for k in LABELS}
     pages["home"]=[
@@ -112,10 +123,11 @@ def build_lists():
         area("system","power","система питание выход system power")]
     pages["apps"]=[overlay(tr("Сетка приложений"),"apps","AppGrid","Super G","grid"),
                    overlay(tr("Глобальный поиск"),"search","Launcher","Super D","поиск файлов search")]
-    apps=applications.catalogue()
-    pins=applications.pinned()
     takt = applications.takt_command()
+    available = ()
     if takt:
+        pages["home"].insert(0, Row(tr("Универсальный поиск"), "search", "tool", ("search",),
+                                     "", "поиск приложения окна файлы search apps windows files"))
         native = len(takt) == 1
         pages["home"].insert(1, Row(tr("Такт"), "metronome", "takt", (),
                                     "Super P" if native else "Flatpak", "takt ting"))
@@ -127,7 +139,12 @@ def build_lists():
             ("Символы", "emoji", "emoji эмодзи"),
             ("Настройки лаунчера", "settings", "preferences"),
         ]
-        if applications.supports_pocket(native):
+        info = applications.takt_entry(native)
+        available = info.list_actions() if info else ()
+        if "Focus" in available:
+            pages["system"].append(Row(tr("Фокус"), "moon", "tool", ("commands", "focus"),
+                                       "", "фокус таймер режим тишины focus timer"))
+        if "Pocket" in available:
             actions.insert(1, ("Карман", "pocket", "полка файлы перетащить shelf drag drop"))
         if native:
             actions.extend([("Буфер", "clipboard", "clipboard"),
@@ -137,16 +154,11 @@ def build_lists():
                          for name, arg, words in actions]
     else:
         del pages["takt"]
-    for app in apps:
-        did=app.get_id()
-        hint={"kitty.desktop":"Super ↵","org.gnome.Nautilus.desktop":"Super E"}.get(did,"")
-        if applications.key(app) in pins:hint=("★  "+hint).strip()
-        pages["apps"].append(Row(applications.title(app),"apps","launch",app,hint,
-                                 applications.key(app)+" "+app.get_display_name()+" "+(app.get_executable() or "")))
+        pages["home"].insert(0, pages["apps"].pop())
+    if "Focus" not in available and legacy_focus():
+        pages["system"].append(Row(tr("Завершить фокус"), "moon", "legacy-stop", None))
     pages["windows"]=[Row(tr("Обзор рабочих столов"),"grid","niri","open-overview","","overview"),
                       overlay(tr("Переключатель окон"),"switch","AppSwitcher","Alt Tab","switch")]
-    for w in sorted(live_windows(),key=lambda w:w["workspace_id"] or 0):
-        pages["windows"].append(Row(w["title"] or w["app_id"] or tr("Окно"),"windows","focus",int(w["id"]),w["app_id"] or ""))
     for key, rows in shared_rows().items():
         pages[key].extend(rows)
     if CONTROLS.is_file() or control_window().is_file():
@@ -158,13 +170,13 @@ def build_lists():
     preference = locale_ui.choice()
     pages["language"] = [Row(title, "settings", "language", key, "✓" if key == preference else "")
                          for key, title in zip(locale_ui.CHOICES, locale_ui.names())]
-    by_id={a.get_id():a for a in apps}
     for did,label,icon in [
         ("kitty.desktop",tr("Открыть терминал"),"terminal"),("org.gnome.Nautilus.desktop",tr("Файлы"),"folder"),
         ("org.plafon.Porog.desktop",tr("Магазин приложений"),"door"),("org.plafonlinux.AtomicBooster.desktop","Atomic Booster","rocket"),
         ("org.plafon.Sunduk.desktop",tr("Сундук"),"archive"),("btop.desktop",tr("Монитор ресурсов"),"monitor")]:
-        if did in by_id:
-            pages["tools"].append(Row(label,icon,"launch",by_id[did],keywords=did))
+        app = applications.shortcut(did)
+        if app:
+            pages["tools"].append(Row(label,icon,"launch",app,keywords=did))
     pages["system"].extend([
         Row(tr("Заблокировать экран"),"lock","lock",None,"Super L","lock"),
         overlay(tr("Питание и выход"),"power","QuickCenterPower","Super ⇧ ⌫","выключение перезагрузка reboot shutdown")])
@@ -192,18 +204,9 @@ def can_enter(entry, state):
 
 
 def matches(pages, section, query):
-    commands_only = query.lstrip().startswith(">")
-    search = query.lstrip()[1:] if commands_only else query
-    q=normal(search)
-    if section in {"home","system"} and re.match(r"^(?:focus|фокус)\s",q):
-        timers = [row for row in pages["system"] if row.kind == "timer"]
-        arg = search.strip().casefold().split(maxsplit=1)[-1]
-        if arg in ("стоп","stop","off"):
-            return [row for row in timers if row.value=="stop"]
-        if not re.fullmatch("[0-9]{1,3}",arg) or not 1 <= int(arg) <= 180:
-            return []
-        return [focus_row(str(int(arg)))] if any(row.value!="stop" for row in timers) else []
-    if not q and not commands_only:
+    # Filter only this menu. Global results and command parsing belong to Takt.
+    q = normal(query)
+    if not q:
         return pages[section]
     layout=str.maketrans('qwertyuiop[]asdfghjkl;\'zxcvbnm,.', 'йцукенгшщзхъфывапролджэячсмитьбю')
     reverse={v:k for k,v in layout.items()}
@@ -213,16 +216,8 @@ def matches(pages, section, query):
     groups=pages.values() if section=="home" else [pages[section]]
     for items in groups:
         for item in items:
-            if commands_only and q in ("фон","обои","wallpaper","background") and not (
-                item.kind=="wall" or (item.kind=="settings" and item.value=="wallpapers")
-            ):
-                continue
-            if commands_only and item.kind in {"launch","focus","open","takt","language"}:
-                continue
             titles = [normal(item.title)]
-            if item.kind not in ("focus", "launch", "theme") or (
-                item.kind == "launch" and item.value.get_id() in applications.TITLES
-            ):
+            if item.kind not in ("launch", "theme"):
                 titles.extend(map(normal, locale_ui.ALIASES.get(item.title, [])))
             key=(item.kind,str(item.value.get_id() if item.kind=="launch" else item.value))
             if key in used:continue
@@ -242,6 +237,10 @@ def matches(pages, section, query):
 
 
 def dispatch(row):
+    if row.kind == "legacy-stop":
+        if not legacy_focus():
+            raise ValueError(tr("Команда недоступна"))
+        return command("systemctl","--user","stop","okolitsa-focus.service",timeout=12)
     if row.kind == "profile":
         return launch(sys.executable, "-I", "-B", control_window())
     if row.kind in ("takt", "tool"):
@@ -261,8 +260,6 @@ def dispatch(row):
     elif row.kind=="theme":launch(THEME,"set",row.value)
     elif row.kind=="wall":launch(THEME,row.value)
     elif row.kind=="popup":command("niti","--open-window",row.value)
-    elif row.kind=="focus":command("niri","msg","action","focus-window","--id",str(row.value))
-    elif row.kind=="timer":focus_timer.change(row.value)
     elif row.kind=="updates":command("niti","--toggle-popover","systeminfo")
     elif row.kind=="lock":launch("seni-lockscreen")
     elif row.kind=="niri":command("niri","msg","action",row.value)
@@ -398,7 +395,7 @@ class Palette(Gtk.Application):
         self.input=entry=Gtk.Entry(hexpand=True)
         entry.set_has_frame(False)
         entry.set_width_chars(11)
-        entry.update_property([Gtk.AccessibleProperty.LABEL],[tr("Поиск команд и приложений")])
+        entry.update_property([Gtk.AccessibleProperty.LABEL],[tr("Фильтр меню")])
         entry.connect("changed",self.changed)
         entry.connect("activate",lambda *_:self.pick())
         header.append(entry)
@@ -450,7 +447,7 @@ class Palette(Gtk.Application):
         self.crumb.set_text(tr(LABELS[section]))
         self.nav.set_child(self.glyph("mark" if section=="home" else "back",22))
         self.nav.set_tooltip_text(tr("Закрыть") if section=="home" else tr("Назад"))
-        self.input.set_placeholder_text(tr("Найти команду или приложение…") if section=="home" else tr("Поиск…"))
+        self.input.set_placeholder_text(tr("Найти пункт меню…") if section=="home" else tr("Поиск…"))
         self.filling=True
         self.input.set_text(text)
         self.input.set_position(-1)
@@ -495,7 +492,6 @@ class Palette(Gtk.Application):
                 label.set_wrap(True)
                 label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
                 label.set_ellipsize(Pango.EllipsizeMode.NONE)
-                row.set_tooltip_text(tr("Ctrl+D  •  Добавить в избранное или убрать"))
             line.append(label)
             if item.kind=="theme":
                 swatches=Gtk.Box(spacing=5,valign=Gtk.Align.CENTER)
@@ -507,7 +503,7 @@ class Palette(Gtk.Application):
                     swatches.append(chip)
                 line.append(swatches)
             hint=item.hint
-            if query.strip() and item.section!="home" and self.section=="home" and not item.remaining:
+            if query.strip() and item.section!="home" and self.section=="home":
                 hint=tr(LABELS[item.section])
             if hint=="✓":
                 line.append(self.glyph("check",17))
@@ -538,8 +534,6 @@ class Palette(Gtk.Application):
         self.rows.select_row(row)
         if self.picks[self.cursor].kind=="takt":
             self.legend.set_text(tr("Открыть · Enter     Инструменты · →"))
-        elif self.picks[self.cursor].kind=="launch":
-            self.legend.set_text(tr("↵ Открыть   Ctrl D Избранное"))
         else:
             self.legend.set_text(tr("↑↓ Выбор   ↵ ") + (tr("Применить") if self.picks[self.cursor].kind in ("language","theme") else tr("Открыть")))
         def follow():
@@ -561,14 +555,6 @@ class Palette(Gtk.Application):
         if ctrl and (code == 41 or k == Gdk.KEY_f):
             self.input.grab_focus()
             self.input.select_region(0, -1)
-        elif ctrl and code==40 and self.picks and self.picks[self.cursor].kind=="launch":
-            app=self.picks[self.cursor].value
-            try:
-                applications.set_pin(app,applications.key(app) not in applications.pinned())
-                self.pages=build_lists()
-                items=matches(self.pages,self.section,self.input.get_text())
-                self.refresh(next((i for i,r in enumerate(items) if r.kind=="launch" and r.value.get_id()==app.get_id()),0))
-            except (ValueError,subprocess.SubprocessError) as e:self.legend.set_text(str(e))
         elif ctrl and (code == 30 or k==Gdk.KEY_u):
             self.clear_query()
         elif k==Gdk.KEY_Escape:
@@ -615,7 +601,7 @@ class Palette(Gtk.Application):
                 return
             self.pages = build_lists()
             self.window.set_title(tr("Околица"))
-            self.input.update_property([Gtk.AccessibleProperty.LABEL],[tr("Поиск команд и приложений")])
+            self.input.update_property([Gtk.AccessibleProperty.LABEL],[tr("Фильтр меню")])
             self.empty.set_text(tr("Ничего не найдено"))
             self.navigate("language", cursor=locale_ui.CHOICES.index(item.value))
             return

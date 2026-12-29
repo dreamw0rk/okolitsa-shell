@@ -15,7 +15,7 @@ NAME = "okolitsa-shell"
 VERSION = "6.3.0"
 ARCH = {"aarch64": 183, "x86_64": 62}
 DATA = (
-    "manage.py", "stock_settings.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",
+    "manage.py", "stock_settings.py", "okolitsa_i18n.py", "desktop_commands.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",
     "desktop.py", "icons.py", "symbolic.json", "settings.css", "surface.css",
     "okolitsa-gtk.path", "okolitsa-gtk.service",
     "LICENSES/Gtk4LayerShell-LICENSE", "LICENSES/Niti-LICENSE",

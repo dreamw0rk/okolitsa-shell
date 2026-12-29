@@ -61,6 +61,10 @@ reload_language()
 EN = {
     "Карман": "Pocket",
     "Осталось {} мин": "{} min left",
+    "Фокус": "Focus",
+    "Универсальный поиск": "Universal search",
+    "Фильтр меню": "Menu filter",
+    "Найти пункт меню…": "Filter menu…",
     "Фокус на {} мин": "Focus for {} min",
     "Завершить фокус": "End focus",
     "Фокус завершён": "Focus ended",
