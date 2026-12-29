@@ -40,7 +40,7 @@ python3 packaging/check.py --release dist/niti-6.3.0
 
 ## Подготовка выпуска
 
-Новые архивы включают [текст GPLv3](../../LICENSE) и [уведомление GPL-3.0-or-later](../../NOTICE). Для побайтового воспроизведения опубликованного выпуска 6.2.0 используйте исходники по тегу [niti-6.3.0](https://github.com/dreamw0rk/okolitsa-shell/tree/niti-6.3.0).
+Новые архивы включают [текст GPLv3](../../LICENSE) и [уведомление GPL-3.0-or-later](../../NOTICE). Для побайтового воспроизведения опубликованного выпуска 6.2.0 используйте исходники по тегу [niti-6.2.0](https://github.com/dreamw0rk/okolitsa-shell/tree/niti-6.2.0).
 
 Для сборки виджета нужны Vala, GTK 4, libpeas 2, JSON-GLib и Niti.Widget API 1. Запустите `bash packaging/niti/build-widget.sh` на каждой архитектуре. В каталогах `binaries/aarch64/` и `binaries/x86_64/` должны быть `libokolitsa-shell.so` и `Gtk4LayerShell-1.0.typelib`.
 
