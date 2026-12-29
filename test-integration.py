@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import menu
 import applications
 import okolitsa_i18n as ui
@@ -42,6 +42,21 @@ class Integration(unittest.TestCase):
         ui.FILE.write_text("unknown")
         self.assertEqual(ui.choice(), "system")
 
+    def test_navigation_does_not_steal_cursor(self):
+        entry = Mock()
+        entry.get_text.return_value = "такт"
+        entry.get_selection_bounds.return_value = ()
+        entry.get_position.return_value = 4
+        masks = menu.Gdk.ModifierType
+        self.assertTrue(menu.can_enter(entry, masks(0)))
+        for modifier in (masks.CONTROL_MASK, masks.SHIFT_MASK, masks.ALT_MASK):
+            self.assertFalse(menu.can_enter(entry, modifier))
+        entry.get_position.return_value = 2
+        self.assertFalse(menu.can_enter(entry, masks(0)))
+        entry.get_position.return_value = 4
+        entry.get_selection_bounds.return_value = (0, 4)
+        self.assertFalse(menu.can_enter(entry, masks(0)))
+
     def test_integrations(self):
         applications.NATIVE.parent.mkdir()
         for language in ("ru", "en"):
@@ -70,6 +85,9 @@ class Integration(unittest.TestCase):
                     self.assertEqual("clipboard" in actions, native)
                     self.assertEqual("calendar" in actions, native)
                     self.assertIn("notes", actions)
+                    for query in ("takt notes", "такт черновик", "такт notes", "takt заметки", "ефле тщеуы"):
+                        found = menu.matches(pages, "home", query)
+                        self.assertEqual([row.value for row in found], [("notes",)], query)
                     for row in pages["takt"]:
                         self.assertIn(row.icon, menu.PATHS)
                         menu.dispatch(row)

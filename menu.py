@@ -222,6 +222,18 @@ def normal(text):
     return " ".join(text.casefold().replace("ё","е").replace("-"," ").split())
 
 
+def tool_query(term):
+    prefix, separator, rest = term.partition(" ")
+    return rest if separator and prefix in ("takt", "такт") else term
+
+
+def can_enter(entry, state):
+    """Leave Right available for moving the caret or extending a selection."""
+    edit = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.ALT_MASK
+    return (not (state & edit) and not entry.get_selection_bounds()
+            and entry.get_position() == len(entry.get_text()))
+
+
 def matches(pages, section, query):
     q=normal(query)
     if not q:
@@ -245,7 +257,10 @@ def matches(pages, section, query):
                 titles.append("wallpaper")
             all_text=" ".join(titles)+" "+normal(item.keywords)
             for n,term in enumerate(words):
-                if not all(w in all_text for w in term.split()):continue
+                # A bare product name should still find a single launcher.
+                # A qualified query such as "takt notes" scopes the search.
+                term = tool_query(term) if item.kind == "tool" else term
+                if not term or not all(w in all_text for w in term.split()):continue
                 rank=min(0 if title==term else 1 if title.startswith(term) else 2 if term in title else 3 for title in titles)
                 found.append((rank+4*(n>0),item))
                 used.add(key)
@@ -411,6 +426,10 @@ class Palette(Gtk.Application):
         entry.connect("changed",self.changed)
         entry.connect("activate",lambda *_:self.pick())
         header.append(entry)
+        self.clear_button = Gtk.Button(child=self.glyph("close", 16), focusable=False, visible=False)
+        self.clear_button.add_css_class("nav")
+        self.clear_button.connect("clicked", self.clear_query)
+        header.append(self.clear_button)
         self.crumb=Gtk.Label()
         self.crumb.add_css_class("location")
         header.append(self.crumb)
@@ -467,6 +486,10 @@ class Palette(Gtk.Application):
         self.refresh(cursor)
         self.input.grab_focus()
 
+    def clear_query(self, *_):
+        self.input.set_text("")
+        self.input.grab_focus()
+
     def changed(self,entry):
         if not self.filling:self.refresh(0)
 
@@ -479,6 +502,8 @@ class Palette(Gtk.Application):
 
     def refresh(self,cursor):
         query=self.input.get_text()
+        self.clear_button.set_visible(bool(query))
+        self.clear_button.set_tooltip_text(tr("Очистить поиск · Esc"))
         self.picks=matches(self.pages,self.section,query)
         self.rows.remove_all()
         self.empty.set_visible(not self.picks)
@@ -557,7 +582,10 @@ class Palette(Gtk.Application):
 
     def key(self,event,k,code,state):
         ctrl=bool(state & Gdk.ModifierType.CONTROL_MASK)
-        if ctrl and code==40 and self.picks and self.picks[self.cursor].kind=="launch":
+        if ctrl and (code == 41 or k == Gdk.KEY_f):
+            self.input.grab_focus()
+            self.input.select_region(0, -1)
+        elif ctrl and code==40 and self.picks and self.picks[self.cursor].kind=="launch":
             app=self.picks[self.cursor].value
             try:
                 applications.set_pin(app,applications.key(app) not in applications.pinned())
@@ -565,8 +593,8 @@ class Palette(Gtk.Application):
                 items=matches(self.pages,self.section,self.input.get_text())
                 self.refresh(next((i for i,r in enumerate(items) if r.kind=="launch" and r.value.get_id()==app.get_id()),0))
             except (ValueError,subprocess.SubprocessError) as e:self.legend.set_text(str(e))
-        elif ctrl and k==Gdk.KEY_u:
-            self.input.set_text("")
+        elif ctrl and (code == 30 or k==Gdk.KEY_u):
+            self.clear_query()
         elif k==Gdk.KEY_Escape:
             if self.input.get_text():self.input.set_text("")
             else:self.back()
@@ -574,10 +602,14 @@ class Palette(Gtk.Application):
             self.back()
         elif k==Gdk.KEY_Left and not self.input.get_text() and self.history:
             self.back()
-        elif k==Gdk.KEY_Right and not self.input.get_text() and self.picks and self.picks[self.cursor].kind=="takt":
-            self.open_tools()
-        elif k==Gdk.KEY_Right and not self.input.get_text() and self.picks and self.picks[self.cursor].kind=="open":
-            self.pick()
+        elif k == Gdk.KEY_Right and self.picks and can_enter(self.input, state):
+            item = self.picks[self.cursor]
+            if item.kind == "takt":
+                self.open_tools()
+            elif item.kind == "open":
+                self.pick()
+            else:
+                return False
         elif k in (Gdk.KEY_Down,Gdk.KEY_Tab) or (ctrl and k in (Gdk.KEY_n,Gdk.KEY_j)):
             self.move_to(self.cursor+1)
         elif k in (Gdk.KEY_Up,Gdk.KEY_ISO_Left_Tab) or (ctrl and k in (Gdk.KEY_p,Gdk.KEY_k)):

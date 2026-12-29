@@ -59,6 +59,7 @@ def names():
 reload_language()
 
 EN = {
+    "Очистить поиск · Esc": "Clear search · Esc",
     "Околица": "Okolitsa",
     "Приложения": "Applications",
     "Окна": "Windows",
