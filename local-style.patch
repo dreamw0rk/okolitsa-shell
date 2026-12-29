@@ -93,7 +93,7 @@ index 156aea4..5c1e4bf 100644
                  header.append (switcher);
                  tabs.append (new Adw.Clamp () { maximum_size = 1400, child = header });
 diff --git a/src/pages/extensions/extension-page.vala b/src/pages/extensions/extension-page.vala
-index 43cce45..a0804d4 100644
+index 43cce45..8ce5f28 100644
 --- a/src/pages/extensions/extension-page.vala
 +++ b/src/pages/extensions/extension-page.vala
 @@ -27,6 +27,15 @@ namespace TunerNitiExtensions {
@@ -120,42 +120,80 @@ index 43cce45..a0804d4 100644
              profile_model = new Gtk.StringList (null);
              profile_model.append ("Минимальный");
              profile_model.append ("Сбалансированный");
-@@ -68,6 +78,103 @@ namespace TunerNitiExtensions {
+@@ -68,6 +78,141 @@ namespace TunerNitiExtensions {
              });
          }
  
 +        // Local style modules are distinct from executable registry widgets.
++        private static bool shell_english () {
++            string value;
++            try {
++                FileUtils.get_contents (GLib.Path.build_filename (Environment.get_home_dir (),
++                    ".config", "okolitsa-shell", "language"), out value);
++                if (value.strip () == "ru" || value.strip () == "en")
++                    return value.strip () == "en";
++            } catch (FileError e) {}
++            string locale = Environment.get_variable ("LC_ALL") ?? "";
++            if (locale == "") locale = Environment.get_variable ("LC_MESSAGES") ?? "";
++            if (locale == "") locale = Environment.get_variable ("LANG") ?? "";
++            if (locale == "C" || locale == "POSIX") return true;
++            string list = (Environment.get_variable ("LANGUAGE") ?? "") + ":" + locale;
++            foreach (string tag in list.split (":")) {
++                var code = tag.down ().split_set ("_-@.", 2)[0];
++                if (code == "ru" || code == "en") return code == "en";
++            }
++            return true;
++        }
++
 +        private void setup_shell () {
 +            helper = GLib.Path.build_filename (Environment.get_home_dir (), ".local", "bin", "okolitsa-shell");
 +            if (!FileUtils.test (helper, FileTest.IS_EXECUTABLE)) return;
++            bool en = shell_english ();
++            local_group.title = en ? "Local appearance" : "Локальное оформление";
++            installed_group.title = en ? "Repository extensions" : "Расширения из репозиториев";
 +            local_group.visible = true;
 +            shell = new Adw.ExpanderRow () {
-+                title = "Околица",
-+                subtitle = "Оформление рабочего стола в цветах текущей темы",
++                title = (en ? "Okolitsa" : "Околица"),
++                subtitle = (en ? "Desktop styling in your current theme colors" : "Оформление рабочего стола в цветах текущей темы"),
 +                show_enable_switch = true
 +            };
 +            local_group.add (shell);
++            var language = new Adw.ActionRow () {
++                title = en ? "Interface language" : "Язык интерфейса",
++                subtitle = en ? "Open the Okolitsa language picker" : "Открыть выбор языка Околицы",
++                activatable = true
++            };
++            language.add_suffix (new Gtk.Image.from_icon_name ("go-next-symbolic"));
++            language.activated.connect (() => {
++                try {
++                    string menu = GLib.Path.build_filename (Environment.get_home_dir (), ".local", "share",
++                                                           "okolitsa-shell", "menu.py");
++                    new GLib.Subprocess.newv ({"/usr/bin/python3", "-I", "-B", menu, "language"},
++                                              SubprocessFlags.NONE);
++                } catch (Error e) { show_status (e.message); }
++            });
++            local_group.add (language);
 +            local_group.add_css_class ("okolitsa-controls");
-+            string[] names = { "Панель", "Шторка", "Меню приложений",
-+                               "Календарь", "Уведомления", "Меню питания",
-+                               "Меню панели", "Переключение и подсказки", "Диалоги",
-+                               "Настройки", "Окна GTK 4", "Экран блокировки",
-+                               "Значки Околицы", "Командное меню" };
++            string[] names = { (en ? "Panel" : "Панель"), (en ? "Quick settings" : "Шторка"), (en ? "App menu" : "Меню приложений"),
++                               (en ? "Calendar" : "Календарь"), (en ? "Notifications" : "Уведомления"), (en ? "Power menu" : "Меню питания"),
++                               (en ? "Panel menus" : "Меню панели"), (en ? "Switcher and hints" : "Переключение и подсказки"), (en ? "Dialogs" : "Диалоги"),
++                               (en ? "Settings" : "Настройки"), (en ? "GTK 4 windows" : "Окна GTK 4"), (en ? "Lock screen" : "Экран блокировки"),
++                               (en ? "Okolitsa icons" : "Значки Околицы"), (en ? "Command menu" : "Командное меню") };
 +            string[] subtitles = {
-+                "Рабочие столы, открытые приложения, часы и индикаторы",
-+                "Быстрые настройки и ползунки",
-+                "Поиск и сетка приложений",
-+                "Сетка месяца, события и почта",
-+                "Всплывающие сообщения и история в шторке",
-+                "Действия с питанием и сеансом",
-+                "Виджеты, системные индикаторы и контекстные меню",
-+                "Горячие клавиши, окна, док и индикаторы уровня",
-+                "Запросы, мастер голоса и отчёты диагностики",
-+                "Навигация, вкладки и элементы всех разделов",
-+                "Оформление стандартных элементов при следующем запуске программ",
-+                "Часы, дата и элементы разблокировки Seni",
-+                "Значки приложений и индикаторов для светлой и тёмной темы",
-+                "Кнопка слева на панели и сочетание Super + Alt + Space"
++                (en ? "Workspaces, open apps, clock and indicators" : "Рабочие столы, открытые приложения, часы и индикаторы"),
++                (en ? "Quick controls and sliders" : "Быстрые настройки и ползунки"),
++                (en ? "Search and app grid" : "Поиск и сетка приложений"),
++                (en ? "Month view, events and mail" : "Сетка месяца, события и почта"),
++                (en ? "Banners and notification history" : "Всплывающие сообщения и история в шторке"),
++                (en ? "Power and session controls" : "Действия с питанием и сеансом"),
++                (en ? "Widgets, system indicators and context menus" : "Виджеты, системные индикаторы и контекстные меню"),
++                (en ? "Shortcuts, windows, dock and level indicators" : "Горячие клавиши, окна, док и индикаторы уровня"),
++                (en ? "Prompts, voice setup and diagnostic reports" : "Запросы, мастер голоса и отчёты диагностики"),
++                (en ? "Navigation, tabs and controls across settings" : "Навигация, вкладки и элементы всех разделов"),
++                (en ? "Standard controls the next time you open apps" : "Оформление стандартных элементов при следующем запуске программ"),
++                (en ? "Seni clock, date and unlock controls" : "Часы, дата и элементы разблокировки Seni"),
++                (en ? "App and indicator icons for light and dark themes" : "Значки приложений и индикаторов для светлой и тёмной темы"),
++                (en ? "Panel button and Super + Alt + Space shortcut" : "Кнопка слева на панели и сочетание Super + Alt + Space")
 +            };
 +            for (int i = 0; i < PARTS.length; i++) {
 +                var row = new Adw.SwitchRow () { title = names[i], subtitle = subtitles[i] };
@@ -209,9 +247,9 @@ index 43cce45..a0804d4 100644
 +                var child = new GLib.Subprocess.newv (args, SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_PIPE);
 +                string out_text, err_text;
 +                yield child.communicate_utf8_async (null, calls, out out_text, out err_text);
-+                if (!disposed && !child.get_successful ()) show_status ("Околица. " + err_text.strip ());
++                if (!disposed && !child.get_successful ()) show_status ((shell_english () ? "Okolitsa. " : "Околица. ") + err_text.strip ());
 +            } catch (Error e) {
-+                if (!disposed) show_status ("Околица. " + e.message);
++                if (!disposed) show_status ((shell_english () ? "Okolitsa. " : "Околица. ") + e.message);
 +            } finally {
 +                pending = false;
 +                if (!disposed) {
@@ -224,7 +262,7 @@ index 43cce45..a0804d4 100644
          private static uint profile_index (ProfileMode value) {
              return (uint) value;
          }
-@@ -174,6 +281,11 @@ namespace TunerNitiExtensions {
+@@ -174,6 +319,11 @@ namespace TunerNitiExtensions {
              installed_list.remove_all ();
              bool has_installed = false;
              foreach (ExtensionItem item in items) {
@@ -236,7 +274,7 @@ index 43cce45..a0804d4 100644
                  if (item.state != "installed") {
                      continue;
                  }
-@@ -182,8 +294,8 @@ namespace TunerNitiExtensions {
+@@ -182,8 +332,8 @@ namespace TunerNitiExtensions {
              }
              if (!has_installed) {
                  var empty = new Adw.ActionRow () {

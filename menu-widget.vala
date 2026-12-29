@@ -18,12 +18,40 @@ namespace Okolitsa {
             base.dispose ();
         }
 
+        private static bool shell_english () {
+            string value;
+            try {
+                FileUtils.get_contents (GLib.Path.build_filename (Environment.get_home_dir (),
+                    ".config", "okolitsa-shell", "language"), out value);
+                if (value.strip () == "ru" || value.strip () == "en")
+                    return value.strip () == "en";
+            } catch (FileError e) {}
+            string locale = Environment.get_variable ("LC_ALL") ?? "";
+            if (locale == "") locale = Environment.get_variable ("LC_MESSAGES") ?? "";
+            if (locale == "") locale = Environment.get_variable ("LANG") ?? "";
+            if (locale == "C" || locale == "POSIX") return true;
+            string list = (Environment.get_variable ("LANGUAGE") ?? "") + ":" + locale;
+            foreach (string tag in list.split (":")) {
+                var code = tag.down ().split_set ("_-@.", 2)[0];
+                if (code == "ru" || code == "en") return code == "en";
+            }
+            return true;
+        }
+
+        private void update_language () {
+            bool en = shell_english ();
+            button.tooltip_text = en ? "Okolitsa  ·  Super + Alt + Space" : "Околица  ·  Super + Alt + Space";
+            button.update_property (Gtk.AccessibleProperty.LABEL, en ? "Okolitsa command menu" : "Командное меню Околицы", -1);
+        }
+
         construct {
             changed = iface.changed["icon-theme"].connect (icons_changed);
             button.add_css_class ("bar-widget");
             button.add_css_class ("okolitsa-key");
-            button.tooltip_text = "Околица  ·  Super + Alt + Space";
-            button.update_property (Gtk.AccessibleProperty.LABEL, "Командное меню Околицы", -1);
+            update_language ();
+            var hover = new Gtk.EventControllerMotion ();
+            hover.enter.connect ((x, y) => update_language ());
+            button.add_controller (hover);
             var mark = new Gtk.DrawingArea () { content_width = 20, content_height = 20,
                 halign = Gtk.Align.CENTER, valign = Gtk.Align.CENTER };
             mark.set_draw_func ((area, cr, w, h) => {

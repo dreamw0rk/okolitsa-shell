@@ -12,6 +12,11 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
 
 ROOT = Path(__file__).resolve().parent / "profile"
+if not ROOT.is_dir():
+    ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import okolitsa_i18n as locale_ui
+from okolitsa_i18n import tr
 HOME = Path.home()
 RECORD = HOME / ".local/state/okolitsa-shell/install.json"
 HELPER = HOME / ".local/bin/okolitsa-shell"
@@ -28,7 +33,7 @@ PARTS = {
 def plan(action, selected=()):
     if action == "apply":
         if not RECORD.is_file() or not HELPER.is_file():
-            raise RuntimeError("Сначала установите оформление.")
+            raise RuntimeError(tr("Сначала установите оформление."))
         return [str(HELPER), "set", *(name for name in PARTS if name in selected)]
     if action not in ("install", "upgrade", "uninstall"):
         raise ValueError(action)
@@ -53,7 +58,7 @@ class Panel(Adw.Application):
 
     def do_activate(self):
         if not self.get_active_window():
-            win = Adw.ApplicationWindow(application=self, title="Околица",
+            win = Adw.ApplicationWindow(application=self, title=tr("Околица"),
                                         default_width=492, default_height=572)
             win.connect("close-request", lambda *_: self.busy)
             view = Adw.ToolbarView()
@@ -79,28 +84,53 @@ class Panel(Adw.Application):
             self.refresh()
         self.get_active_window().present()
 
+    def change_language(self, row, _):
+        value = locale_ui.CHOICES[row.get_selected()]
+        if value == locale_ui.choice():
+            return
+        pending = {k: v.get_active() for k, v in getattr(self, "rows", {}).items()}
+        try:
+            locale_ui.save(value)
+        except OSError as error:
+            row.set_selected(locale_ui.CHOICES.index(locale_ui.choice()))
+            self.notice.set_text(f"{tr('Не удалось сохранить язык')}: {error}")
+            self.notice.set_visible(True)
+            return
+        self.refresh()
+        for key, active in pending.items():
+            if key in self.rows:
+                self.rows[key].set_active(active)
+
     def refresh(self, message=""):
+        locale_ui.reload_language()
+        self.get_active_window().set_title(tr("Околица"))
         while child := self.box.get_first_child():
             self.box.remove(child)
         installed = RECORD.is_file()
-        version = Gtk.Label(label="NITI   /   ОКОЛИЦА   6.1.0", xalign=0)
+        version = Gtk.Label(label=tr("NITI   /   ОКОЛИЦА   6.1.0"), xalign=0)
         version.add_css_class("version")
         self.box.append(version)
-        title = Gtk.Label(label="Оформление установлено" if installed else "Оформление рабочего стола",
+        title = Gtk.Label(label=tr("Оформление установлено") if installed else tr("Оформление рабочего стола"),
                           xalign=0, wrap=True)
         title.add_css_class("title-2")
         self.box.append(title)
         if installed:
-            text = "Выберите компоненты. Изменения вступят в силу после нажатия «Применить»."
+            text = tr("Выберите компоненты. Изменения вступят в силу после нажатия «Применить».")
         else:
-            text = ("Командное меню уже доступно. Оформление добавит стили, значки, избранное "
-                    "и сочетание Super + Alt + Пробел в ваш профиль. ")
-            text += ("Будет обновлено пользовательское окно настроек." if GALLERY.is_file()
-                     else "Штатное окно настроек сохранится.")
+            text = (tr("Командное меню уже доступно. Оформление добавит стили, значки, избранное и сочетание Super + Alt + Пробел в ваш профиль. "))
+            text += (tr("Будет обновлено пользовательское окно настроек.") if GALLERY.is_file()
+                     else tr("Штатное окно настроек сохранится."))
         detail = Gtk.Label(label=text, xalign=0, wrap=True)
         detail.set_max_width_chars(48)
         self.box.append(detail)
-        self.box.append(button("Открыть командное меню", self.menu))
+        language_group = Adw.PreferencesGroup()
+        self.language_row = Adw.ComboRow(title=tr("Язык интерфейса"),
+                                         model=Gtk.StringList.new(locale_ui.names()))
+        self.language_row.set_selected(locale_ui.CHOICES.index(locale_ui.choice()))
+        self.language_row.connect("notify::selected", self.change_language)
+        language_group.add(self.language_row)
+        self.box.append(language_group)
+        self.box.append(button(tr("Открыть командное меню"), self.menu))
         self.notice.set_text(message)
         self.notice.set_visible(bool(message))
         self.box.append(self.notice)
@@ -114,22 +144,21 @@ class Panel(Adw.Application):
             group = Adw.PreferencesGroup()
             self.rows = {}
             for key, title in PARTS.items():
-                row = Adw.SwitchRow(title=title, active=key in selected)
+                row = Adw.SwitchRow(title=tr(title), active=key in selected)
                 self.rows[key] = row
                 group.add(row)
             top = Gtk.Box(spacing=10)
-            top.append(button("Обновить", lambda *_: self.confirm("upgrade")))
-            top.append(button("Применить", lambda *_: self.confirm("apply"), "suggested-action"))
+            top.append(button(tr("Обновить"), lambda *_: self.confirm("upgrade")))
+            top.append(button(tr("Применить"), lambda *_: self.confirm("apply"), "suggested-action"))
             self.box.append(top)
             self.box.append(group)
-            self.box.append(button("Удалить оформление", lambda *_: self.confirm("uninstall"),
+            self.box.append(button(tr("Удалить оформление"), lambda *_: self.confirm("uninstall"),
                                    "destructive-action"))
         else:
-            self.box.append(button("Установить оформление", lambda *_: self.confirm("install"),
+            self.box.append(button(tr("Установить оформление"), lambda *_: self.confirm("install"),
                                    "suggested-action"))
         help_text = Gtk.Label(xalign=0, wrap=True, label=(
-            "Перед удалением виджета из Niti удалите здесь оформление, если хотите вернуть "
-            "исходный вид рабочего стола. Галерея Omarchy устанавливается отдельно."))
+            tr("Перед удалением виджета из Niti удалите здесь оформление, если хотите вернуть исходный вид рабочего стола. Галерея Omarchy устанавливается отдельно.")))
         help_text.add_css_class("dim-label")
         help_text.set_max_width_chars(48)
         self.box.append(help_text)
@@ -145,19 +174,18 @@ class Panel(Adw.Application):
     def confirm(self, action):
         if self.busy:
             return
-        titles = {"install": "Установить оформление?", "apply": "Применить выбор?",
-                  "upgrade": "Обновить установленное оформление?", "uninstall": "Удалить оформление?"}
-        verbs = {"install":"Установить", "apply":"Применить", "upgrade":"Обновить", "uninstall":"Удалить"}
+        titles = {"install": tr("Установить оформление?"), "apply": tr("Применить выбор?"),
+                  "upgrade": tr("Обновить установленное оформление?"), "uninstall": tr("Удалить оформление?")}
+        verbs = {"install":tr("Установить"), "apply":tr("Применить"), "upgrade":tr("Обновить"), "uninstall":tr("Удалить")}
         note = {
-            "install": "Будут подключены 14 компонентов, включая виджет меню и библиотеки сетки. "
-                       "Файлы будут записаны в ваш профиль.",
-            "apply": "Компоненты, для которых снят выбор, будут отключены.",
-            "upgrade": "Будут обновлены файлы оформления в вашем профиле с сохранением выбора компонентов.",
-            "uninstall": "Стили и отдельная кнопка меню будут удалены. Этот виджет управления останется в Niti.",
+            "install": tr("Будут подключены 14 компонентов, включая виджет меню и библиотеки сетки. Файлы будут записаны в ваш профиль."),
+            "apply": tr("Компоненты, для которых снят выбор, будут отключены."),
+            "upgrade": tr("Будут обновлены файлы оформления в вашем профиле с сохранением выбора компонентов."),
+            "uninstall": tr("Стили и отдельная кнопка меню будут удалены. Этот виджет управления останется в Niti."),
         }
         dialog = Adw.AlertDialog(heading=titles[action], body=note[action] +
-                                " Панель и сетка приложений могут перезапуститься.")
-        dialog.add_response("cancel", "Отмена")
+                                tr(" Панель и сетка приложений могут перезапуститься."))
+        dialog.add_response("cancel", tr("Отмена"))
         dialog.add_response("go", verbs[action])
         dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE if action == "uninstall"
                                        else Adw.ResponseAppearance.SUGGESTED)
@@ -177,7 +205,7 @@ class Panel(Adw.Application):
             return
         self.busy = True
         self.box.set_sensitive(False)
-        self.notice.set_text("Применяю изменения…")
+        self.notice.set_text(tr("Применяю изменения…"))
         self.notice.set_visible(True)
         self.scroll.get_vadjustment().set_value(0)
 
@@ -185,8 +213,8 @@ class Panel(Adw.Application):
             try:
                 result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
                                         env={**os.environ, "PYTHONDONTWRITEBYTECODE":"1"})
-                message = "Готово. Изменения применены." if result.returncode == 0 else (
-                    (result.stderr or result.stdout).strip()[-650:] or "Не удалось применить изменения.")
+                message = tr("Готово. Изменения применены.") if result.returncode == 0 else (
+                    (result.stderr or result.stdout).strip()[-650:] or tr("Не удалось применить изменения."))
             except (OSError, ValueError) as error:
                 message = str(error)
             GLib.idle_add(self.finished, message)
@@ -201,5 +229,5 @@ class Panel(Adw.Application):
 
 if __name__ == "__main__":
     if os.getuid() == 0:
-        sys.exit("Запускайте без sudo в сеансе Niri.")
+        sys.exit(tr("Запускайте без sudo в сеансе Niri."))
     sys.exit(Panel().run(sys.argv))

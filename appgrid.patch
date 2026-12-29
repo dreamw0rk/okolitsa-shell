@@ -28,7 +28,7 @@ index cd80097..9d5e638 100644
              label.visible = show_label;
              content.append (label);
 diff --git a/modules/launcher/appgrid.vala b/modules/launcher/appgrid.vala
-index ed4e50e..a100cec 100644
+index ed4e50e..913c2ad 100644
 --- a/modules/launcher/appgrid.vala
 +++ b/modules/launcher/appgrid.vala
 @@ -32,6 +32,7 @@ namespace Niti.AppGrid {
@@ -39,15 +39,19 @@ index ed4e50e..a100cec 100644
          internal Gtk.Entry search_entry;
          internal Niti.Launcher.SearchBlock search_block;
          internal Gtk.Overlay page_view;
-@@ -169,7 +170,18 @@ namespace Niti.AppGrid {
+@@ -169,7 +170,22 @@ namespace Niti.AppGrid {
              return result;
          }
          internal void load_apps (GLib.List<Niti.Applications.App> source) {
 -            all_apps = copy_apps (source);
 +            all_apps = new GLib.List<Niti.Applications.App> ();
++            bool native_takt = false;
++            foreach (unowned Niti.Applications.App app in source)
++                if (app.id == "org.okolitsa.Takt") native_takt = true;
 +            var known = new GLib.GenericSet<string> (str_hash, str_equal);
 +            var launches = new GLib.GenericSet<string> (str_hash, str_equal);
 +            foreach (unowned Niti.Applications.App item in source) {
++                if (native_takt && item.id == "io.github.dreamw0rk.Takt") continue;
 +                if (known.contains (item.id)) continue;
 +                known.add (item.id);
 +                string key = item.name.strip ().casefold () + "\x1f" + item.exec.strip () +
@@ -59,7 +63,7 @@ index ed4e50e..a100cec 100644
              all_apps.sort ((a, b) => GLib.strcmp (a.name.down (), b.name.down ()));
              uninstaller.refresh_dead_ids ();
              var ids = new GLib.HashTable<string, bool> (str_hash, str_equal);
-@@ -210,7 +222,7 @@ namespace Niti.AppGrid {
+@@ -210,7 +226,7 @@ namespace Niti.AppGrid {
              var seen_folders = new GLib.HashTable<string, bool> (str_hash, str_equal);
              foreach (unowned Niti.Applications.App app in all_apps) {
                  AppGridFolder? folder = folders.folder_for_app (app.id);
@@ -68,7 +72,7 @@ index ed4e50e..a100cec 100644
                  if (folder != null) {
                      if (seen_folders.contains (folder.id)) continue;
                      seen_folders.insert (folder.id, true);
-@@ -276,7 +288,7 @@ namespace Niti.AppGrid {
+@@ -276,7 +292,7 @@ namespace Niti.AppGrid {
          }
  
          internal unowned Gtk.FlowBoxChild? selected_child () {
@@ -77,16 +81,17 @@ index ed4e50e..a100cec 100644
              var selected = flow.get_selected_children ();
              return selected.length () > 0 ? selected.nth_data (0) : flow.get_child_at_index (0);
          }
-@@ -317,6 +329,8 @@ namespace Niti.AppGrid {
+@@ -317,6 +333,9 @@ namespace Niti.AppGrid {
                  launching_icon = null;
              }
              have_pointer_position = false;
++            library.sync_language ();
 +            library.on_pins = false;
 +            library.pins.unselect_all ();
              foreach (unowned Gtk.FlowBox page_flow in pages) page_flow.unselect_all ();
              power_boost.acquire ();
              paging.unpark ();
-@@ -418,6 +432,7 @@ namespace Niti.AppGrid {
+@@ -418,6 +437,7 @@ namespace Niti.AppGrid {
              if (hide_id != 0) { GLib.Source.remove (hide_id); hide_id = 0; }
              if (edge_page_id != 0) { GLib.Source.remove (edge_page_id); edge_page_id = 0; }
              paging.stop_page_animations ();
@@ -94,7 +99,7 @@ index ed4e50e..a100cec 100644
              if (apps_changed_id != 0) { apps_svc.disconnect (apps_changed_id); apps_changed_id = 0; }
              if (close_id != 0) { win.disconnect (close_id); close_id = 0; }
              if (search_changed_id != 0) { search_entry.disconnect (search_changed_id); search_changed_id = 0; }
-@@ -445,3 +460,250 @@ namespace Niti.AppGrid {
+@@ -445,3 +465,288 @@ namespace Niti.AppGrid {
          }
      }
  }
@@ -106,7 +111,42 @@ index ed4e50e..a100cec 100644
 +        private unowned Module m;
 +        internal Gtk.FlowBox pins;
 +        internal Gtk.Box header;
++        private static bool shell_english () {
++            string value;
++            try {
++                FileUtils.get_contents (GLib.Path.build_filename (Environment.get_home_dir (),
++                    ".config", "okolitsa-shell", "language"), out value);
++                if (value.strip () == "ru" || value.strip () == "en")
++                    return value.strip () == "en";
++            } catch (FileError e) {}
++            string locale = Environment.get_variable ("LC_ALL") ?? "";
++            if (locale == "") locale = Environment.get_variable ("LC_MESSAGES") ?? "";
++            if (locale == "") locale = Environment.get_variable ("LANG") ?? "";
++            if (locale == "C" || locale == "POSIX") return true;
++            string list = (Environment.get_variable ("LANGUAGE") ?? "") + ":" + locale;
++            foreach (string tag in list.split (":")) {
++                var code = tag.down ().split_set ("_-@.", 2)[0];
++                if (code == "ru" || code == "en") return code == "en";
++            }
++            return true;
++        }
++
++        private Gtk.Label heading;
++        private static bool en;
 +        private Gtk.Box favorites;
++
++        internal void sync_language () {
++            en = shell_english ();
++            heading.label = en ? "Favorites" : "Избранное";
++            caption.label = en ? "Applications" : "Приложения";
++            m.search_entry.placeholder_text = en ? "Search applications…" : "Поиск приложений…";
++            prev.tooltip_text = en ? "Previous favorites" : "Предыдущие избранные";
++            next.tooltip_text = en ? "Next favorites" : "Следующие избранные";
++            prev.update_property (Gtk.AccessibleProperty.LABEL, prev.tooltip_text, -1);
++            next.update_property (Gtk.AccessibleProperty.LABEL, next.tooltip_text, -1);
++            rebuild ();
++        }
++
 +        private Gtk.Label caption;
 +        private Gtk.Label hint;
 +        private Gtk.ScrolledWindow strip;
@@ -122,6 +162,7 @@ index ed4e50e..a100cec 100644
 +        internal int pin_size = 64;
 +
 +        internal Library (Module grid, Gtk.Box inner) {
++            en = shell_english ();
 +            m = grid;
 +            header = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) { halign = Gtk.Align.CENTER };
 +            header.add_css_class ("ok-library");
@@ -130,10 +171,10 @@ index ed4e50e..a100cec 100644
 +            favorites.add_css_class ("ok-favorites");
 +            header.append (favorites);
 +            var top = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 14);
-+            var title = new Gtk.Label ("Избранное") { xalign = 0, hexpand = true };
-+            title.add_css_class ("ok-section");
-+            top.append (title);
-+            hint = new Gtk.Label ("Ctrl + D    Закрепить или убрать") { xalign = 1 };
++            heading = new Gtk.Label ("Избранное") { xalign = 0, hexpand = true };
++            heading.add_css_class ("ok-section");
++            top.append (heading);
++            hint = new Gtk.Label ((en ? "Ctrl + D    Pin or unpin" : "Ctrl + D    Закрепить или убрать")) { xalign = 1 };
 +            hint.add_css_class ("ok-pin-hint");
 +            top.append (hint);
 +            prev = arrow (false);
@@ -186,9 +227,11 @@ index ed4e50e..a100cec 100644
 +
 +        internal static string title (Niti.Applications.App app) {
 +            switch (app.id) {
-+                case "org.gnome.DiskUtility": return "Диски GNOME";
-+                case "org.plafon.Diski": return "Диски Niti";
-+                case "kitty": return "Терминал kitty";
++                case "org.okolitsa.Takt":
++                case "io.github.dreamw0rk.Takt": return en ? "Takt" : "Такт";
++                case "org.gnome.DiskUtility": return (en ? "GNOME Disks" : "Диски GNOME");
++                case "org.plafon.Diski": return (en ? "Niti Disks" : "Диски Niti");
++                case "kitty": return (en ? "kitty terminal" : "Терминал kitty");
 +            }
 +            return app.name;
 +        }
@@ -257,8 +300,8 @@ index ed4e50e..a100cec 100644
 +                });
 +            }
 +            shown_count = seen.size ();
-+            hint.label = seen.size () == 0 ? "Ctrl + D    Добавить приложение" : "Ctrl + D    Закрепить или убрать";
-+            caption.label = "Приложения";
++            hint.label = seen.size () == 0 ? (en ? "Ctrl + D    Pin an app" : "Ctrl + D    Добавить приложение") : (en ? "Ctrl + D    Pin or unpin" : "Ctrl + D    Закрепить или убрать");
++            caption.label = en ? "Applications" : "Приложения";
 +            header.visible = m.search_entry.text.strip () == "";
 +        }
 +
@@ -273,7 +316,7 @@ index ed4e50e..a100cec 100644
 +                halign = Gtk.Align.END, valign = Gtk.Align.START, focusable = false };
 +            b.add_css_class ("ok-star");
 +            if (pinned) b.add_css_class ("pinned");
-+            b.tooltip_text = pinned ? "Убрать из избранного" : "Добавить в избранное";
++            b.tooltip_text = pinned ? (en ? "Remove from favorites" : "Убрать из избранного") : (en ? "Add to favorites" : "Добавить в избранное");
 +            b.update_property (Gtk.AccessibleProperty.LABEL, b.tooltip_text, -1);
 +            var weak_lib = GLib.WeakRef (this);
 +            b.clicked.connect (() => {
@@ -775,10 +818,19 @@ index dfafc39..acac55a 100644
          }
  
 diff --git a/modules/launcher/search.vala b/modules/launcher/search.vala
-index c6db08d..9623c91 100644
+index c6db08d..cfc5d99 100644
 --- a/modules/launcher/search.vala
 +++ b/modules/launcher/search.vala
-@@ -94,7 +94,7 @@ namespace Niti.Search {
+@@ -75,6 +75,8 @@ namespace Niti.Search {
+         public override async string[] get_initial_result_set (string[] terms, GLib.Cancellable? cancellable) throws GLib.Error {
+             string[] ids = {};
+             foreach (unowned Niti.Applications.App a in apps.search (string.joinv (" ", terms))) {
++                if (a.id == "io.github.dreamw0rk.Takt" && lookup ("org.okolitsa.Takt") != null)
++                    continue;
+                 ids += a.id;
+             }
+             return ids;
+@@ -94,7 +96,7 @@ namespace Niti.Search {
                  if (a == null) continue;
                  var meta = new ResultMeta ();
                  meta.id = app_id;

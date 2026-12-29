@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Run in ALT with Gtk4LayerShell and PyGObject. No display or real installs required."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import menu
+import applications
+import okolitsa_i18n as ui
+
+
+class Integration(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.addCleanup(ui.reload_language)
+        self.enterContext(patch.object(ui, "FILE", self.root/"config/language"))
+        self.enterContext(patch.object(applications, "NATIVE", self.root/"bin/takt"))
+        self.enterContext(patch.object(applications, "PINS", self.root/"pins"))
+        self.enterContext(patch.object(menu, "live_windows", return_value=[]))
+        self.enterContext(patch.object(menu, "read_json", return_value={}))
+        self.enterContext(patch.object(applications.shutil, "which", return_value="/usr/bin/flatpak"))
+        self.enterContext(patch.object(applications.Gio.AppInfo, "get_all", return_value=[]))
+        self.desktop = self.enterContext(patch.object(applications.GioUnix.DesktopAppInfo, "new"))
+        self.emit = self.enterContext(patch.object(menu, "launch"))
+
+    def test_language(self):
+        env = {"LC_MESSAGES":"ru_KZ.UTF-8", "LANG":"en_US.UTF-8"}
+        self.assertEqual(ui.resolve("system", env), "ru")
+        self.assertEqual(ui.resolve("system", dict(env, LC_ALL="en-GB")), "en")
+        self.assertEqual(ui.resolve("system", dict(env, LANGUAGE="uk:en:ru")), "en")
+        self.assertEqual(ui.resolve("system", {"LANG":"de_DE"}), "en")
+        self.assertEqual(ui.resolve("ru", {}), "ru")
+        self.assertEqual(ui.resolve("en", env), "en")
+        self.assertEqual(ui.choice(), "system")
+        for value in ("ru", "en", "system"):
+            ui.save(value)
+            self.assertEqual(ui.choice(), value)
+        with self.assertRaises(ValueError):
+            ui.save("other")
+        ui.FILE.write_text("unknown")
+        self.assertEqual(ui.choice(), "system")
+
+    def test_integrations(self):
+        applications.NATIVE.parent.mkdir()
+        for language in ("ru", "en"):
+            ui.save(language)
+            for native, flatpak in [(False,False), (True,False), (True,True), (False,True)]:
+                with self.subTest(language=language,native=native,flatpak=flatpak):
+                    applications.NATIVE.touch()
+                    applications.NATIVE.chmod(0o700 if native else 0o600)
+                    self.desktop.return_value = object() if flatpak else None
+                    pages = menu.build_lists()
+                    for q in ("звук","sound"):
+                        self.assertEqual(menu.matches(pages,"home",q)[0].value, "audio")
+                    for q in ("takt","такт"):
+                        self.assertEqual(len(menu.matches(pages,"home",q)), int(native or flatpak))
+                    if not native and not flatpak:
+                        self.assertNotIn("takt", pages)
+                        continue
+                    expected = (str(applications.NATIVE),) if native else (
+                        "/usr/bin/flatpak","run",applications.FLATPAK_ID)
+                    home = menu.matches(pages, "home", "takt")[0]
+                    self.assertEqual(home.title, "Такт" if language=="ru" else "Takt")
+                    self.assertEqual(home.hint, "Super P" if native else "Flatpak")
+                    menu.dispatch(home)
+                    self.emit.assert_called_with(*expected)
+                    actions = {row.value[0] for row in pages["takt"]}
+                    self.assertEqual("clipboard" in actions, native)
+                    self.assertEqual("calendar" in actions, native)
+                    self.assertIn("notes", actions)
+                    for row in pages["takt"]:
+                        self.assertIn(row.icon, menu.PATHS)
+                        menu.dispatch(row)
+                        self.emit.assert_called_with(*expected, *row.value)
+
+
+if __name__ == "__main__":
+    unittest.main()

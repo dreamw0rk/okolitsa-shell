@@ -7,6 +7,7 @@ from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path.home()/".local/share/okolitsa-shell"))
 import menu
+from okolitsa_i18n import tr
 import icons
 import desktop
 
@@ -35,21 +36,21 @@ for term,kind,printed in [
         assert [(row.kind,row.value) for row in matches[:2]]==[("wall","next"),("wall","prev")]
         matches=matches[2:]
     pick=matches[0]
-    assert (pick.kind,pick.title)==(kind,printed),(term,pick)
+    assert (pick.kind,pick.title)==(kind,tr(printed)),(term,pick)
     print("OK",term,printed)
 assert len({r.title for r in menu.matches(lists,"home","диски") if r.kind=='launch'})==2
 assert not menu.matches(lists,"home","@xyz?789")
 assert menu.Layer.is_supported()
 settings=json.loads(menu.command("nitisetctl","ui","pages"))['pages']
-assert {menu.page_id(x.value) for x in lists["settings"]}=={x["id"] for x in settings}
+assert {menu.page_id(x.value) for x in lists["settings"] if x.kind=="settings"}=={x["id"] for x in settings}
 apps=[r.value for r in lists["apps"] if r.kind=="launch"]
 assert len(apps)==len(set(menu.applications.identity(a) for a in apps))
 assert len(apps)==len(set(menu.applications.key(a) for a in apps))
-all_apps=[a for a in menu.Gio.AppInfo.get_all() if a.should_show() and a.get_id() and a.get_id()!=menu.applications.LAUNCHER]
+all_apps=[a for a in menu.Gio.AppInfo.get_all() if a.should_show() and a.get_id() and a.get_id() not in menu.applications.LAUNCHERS]
 assert set(map(menu.applications.identity,apps))==set(map(menu.applications.identity,all_apps))
 pins=[value for value in menu.applications.pinned() if value in set(map(menu.applications.key,apps))]
 assert list(map(menu.applications.key,apps[:len(pins)]))==pins
-if (Path.home()/".local/bin/takt").is_file():
+if menu.applications.takt_command():
     assert len(menu.matches(lists,"home","takt"))==1
     print("OK Takt")
 print("OK",len(apps),"unique entries,",len(pins),"shared favorites")

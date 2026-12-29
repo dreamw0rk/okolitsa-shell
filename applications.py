@@ -1,9 +1,12 @@
 """Shared per-user desktop application catalogue and native Niti pins."""
 from pathlib import Path
 import json
+import os
+import shutil
 import re
 import subprocess
-from gi.repository import Gio
+from gi.repository import Gio, GioUnix
+from okolitsa_i18n import tr
 
 PINS=Path.home()/".config/niti/launcher-pinned.json"
 TITLES={
@@ -12,11 +15,23 @@ TITLES={
     "org.plafon.NitiSettings.desktop":"Настройки",
     "kitty.desktop":"Терминал kitty",
 }
-LAUNCHER="org.okolitsa.Takt.desktop"
+NATIVE = Path.home()/".local/bin/takt"
+FLATPAK_ID = "io.github.dreamw0rk.Takt"
+LAUNCHERS = {"org.okolitsa.Takt.desktop", FLATPAK_ID + ".desktop"}
+
+
+def takt_command():
+    """Prefer a working native launcher. Do not grant Flatpak any host permissions."""
+    if NATIVE.is_file() and os.access(NATIVE, os.X_OK):
+        return (str(NATIVE),)
+    runner = shutil.which("flatpak")
+    if runner and GioUnix.DesktopAppInfo.new(FLATPAK_ID + ".desktop"):
+        return (runner, "run", FLATPAK_ID)
+    return ()
 
 
 def title(app):
-    return TITLES.get(app.get_id(),app.get_display_name())
+    return tr(TITLES[app.get_id()]) if app.get_id() in TITLES else app.get_display_name()
 
 
 def key(app):
@@ -39,7 +54,7 @@ def set_pin(app,enabled):
     result=subprocess.run(["niti-appgrid",op,key(app)],capture_output=True,
                           check=True,text=True,timeout=4)
     if result.stdout.strip()!="OK":
-        raise ValueError("Достигнут предел избранного" if "limit" in result.stdout else "Не удалось изменить избранное")
+        raise ValueError(tr("Достигнут предел избранного") if "limit" in result.stdout else tr("Не удалось изменить избранное"))
     return pinned()
 
 
@@ -55,7 +70,7 @@ def identity(app):
 def catalogue():
     chosen=pinned()
     order={value:i for i,value in enumerate(chosen)}
-    apps=[a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id() and a.get_id()!=LAUNCHER]
+    apps=[a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id() and a.get_id() not in LAUNCHERS]
     seen_ids=set()
     seen_commands=set()
     result=[]

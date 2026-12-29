@@ -1,5 +1,6 @@
 """User-scoped command widget, menu binding and reversible icon theme."""
 from pathlib import Path
+from okolitsa_i18n import tr
 import hashlib
 import json
 import os
@@ -35,7 +36,7 @@ TAG="// okolitsa-shell-menu"
 
 def raw(path):
     if path.is_symlink():
-        raise ValueError(f"Символическая ссылка вместо настроек {path}")
+        raise ValueError(tr("Символическая ссылка вместо настроек {path}").format(path=path))
     return path.read_bytes() if path.is_file() else None
 
 
@@ -57,7 +58,7 @@ def update_icons(force=False):
     target=THEMES[g.get_string("color-scheme")=="prefer-dark"]
     if current!=target and (ICONS/target/STAMP).is_file():
         if not g.set_string("icon-theme",target):
-            raise ValueError("Не удалось переключить значки GTK")
+            raise ValueError(tr("Не удалось переключить значки GTK"))
         Gio.Settings.sync()
         restart_grid()
 
@@ -84,7 +85,7 @@ def install_icons():
     for name in THEMES:
         theme=ICONS/name
         if theme.is_symlink() or (theme.exists() and not (theme/STAMP).is_file()):
-            raise ValueError(f"Сохранена пользовательская тема {name}")
+            raise ValueError(tr("Сохранена пользовательская тема {name}").format(name=name))
     if all((ICONS/n/STAMP).is_file() and (ICONS/n/STAMP).read_text()==digest for n in THEMES):
         return False
     with tempfile.TemporaryDirectory(dir=ICONS) as tmp:
@@ -108,7 +109,7 @@ def register_widget():
     module="lib"+ID+".so"
     digest=hashfile(ROOT/module)
     if WIDGET.is_symlink() or (WIDGET.exists() and not (WIDGET/STAMP).is_file()):
-        raise ValueError("Уже существует другое расширение с тем же именем")
+        raise ValueError(tr("Уже существует другое расширение с тем же именем"))
     if not WIDGET.exists() or state.current_version(ID)!=VERSION:
         EXT.mkdir(exist_ok=True,parents=True,mode=0o700)
         with tempfile.TemporaryDirectory(dir=EXT) as temp:
@@ -122,32 +123,32 @@ def register_widget():
             state.activate(ID,VERSION,str(content),False)
             (WIDGET/STAMP).write_text(digest)
     if not state.current_is_safe(ID) or hashfile(WIDGET/"current"/module)!=digest:
-        raise ValueError("Не пройдена проверка локального виджета Niti")
+        raise ValueError(tr("Не пройдена проверка локального виджета Niti"))
     # This locally built widget is only registered on explicit installation
     # or enable of the Commands component. Use Niti's own install state API.
     if not state.is_consented(ID):
         state.mark_consented(ID)
     if not state.is_enabled(ID):state.set_enabled(ID,True)
     if not state.should_load(ID):
-        raise ValueError("Niti отключила виджет. Проверьте журнал панели.")
+        raise ValueError(tr("Niti отключила виджет. Проверьте журнал панели."))
 
 
 def binding(text,enabled):
     lines=text.splitlines(keepends=True)
     ours=[line for line in lines if line.strip().endswith(TAG)]
-    if len(ours)>1:raise ValueError("Повторяющийся блок меню")
+    if len(ours)>1:raise ValueError(tr("Повторяющийся блок меню"))
     if ours:
         if not enabled:
             if str(EXE) not in ours[0]:
-                raise ValueError("Команда меню была изменена вручную")
+                raise ValueError(tr("Команда меню была изменена вручную"))
             return text.replace(ours[0],"",1)
         return text
     if not enabled:return text
     conflict=re.compile(r"^\s*(?:(?:Mod|Super)\+Alt|Alt\+(?:Mod|Super))\+Space\b",re.I|re.M)
     if conflict.search(text):
-        raise ValueError("Super + Alt + Space уже используется")
+        raise ValueError(tr("Super + Alt + Space уже используется"))
     match=re.search(r"(?m)^\s*binds[ \t]*\{[ \t]*\n",text)
-    if not match:raise ValueError("В binds.kdl нет блока binds")
+    if not match:raise ValueError(tr("В binds.kdl нет блока binds"))
     cmd=f'    Mod+Alt+Space repeat=false hotkey-overlay-title="Командное меню Околицы" {{ spawn "{EXE}"; }} {TAG}\n'
     return text[:match.end()]+cmd+text[match.end():]
 
@@ -178,12 +179,12 @@ def restart_panel():
 
 def apply_commands(enabled,state,write):
     if EXE.is_symlink() and EXE.readlink()!=ROOT/"menu.py" or EXE.exists() and not EXE.is_symlink():
-        raise ValueError(f"Сохранена прежняя команда {EXE}")
+        raise ValueError(tr("Сохранена прежняя команда {EXE}").format(EXE=EXE))
     links=EXE.is_symlink()
     old_bind=raw(BINDS)
     old_panel=raw(PANEL)
     if not old_bind or not old_panel:
-        raise ValueError("Сначала запустите сеанс Niri и настройте панель Niti")
+        raise ValueError(tr("Сначала запустите сеанс Niri и настройте панель Niti"))
     new_bind=binding(old_bind.decode(),enabled).encode()
     new_panel=updated_panel(old_panel,enabled,state)
     for name,body in [("binds.kdl",old_bind),("panel.json",old_panel)]:
@@ -206,7 +207,7 @@ def apply_commands(enabled,state,write):
             if (WIDGET/STAMP).is_file() and was_on:
                 registered.set_enabled(ID,False)
         if raw(BINDS)!=old_bind or raw(PANEL)!=old_panel:
-            raise ValueError("Параметры панели изменены параллельно")
+            raise ValueError(tr("Параметры панели изменены параллельно"))
         write(BINDS,new_bind)
         write(PANEL,new_panel)
         if not enabled and links:
@@ -235,7 +236,7 @@ def apply_grid(enabled,state,write):
     old={f:raw(f) for f in files}
     for f,body in old.items():
         if body not in (None,content):
-            raise ValueError(f"Другие настройки загрузки в {f}")
+            raise ValueError(tr("Другие настройки загрузки в {f}").format(f=f))
     digest=[hashfile(ROOT/"niti"/f) for f in libs] if enabled else None
     if all(v==expected for v in old.values()) and state.get("grid_hash")==digest:
         return

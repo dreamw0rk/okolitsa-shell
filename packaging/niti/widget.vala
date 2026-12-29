@@ -3,11 +3,39 @@ namespace OkolitsaCatalog {
     public class StyleButton : Niti.Widget {
         private Gtk.Button button;
 
+        private static bool shell_english () {
+            string value;
+            try {
+                FileUtils.get_contents (GLib.Path.build_filename (Environment.get_home_dir (),
+                    ".config", "okolitsa-shell", "language"), out value);
+                if (value.strip () == "ru" || value.strip () == "en")
+                    return value.strip () == "en";
+            } catch (FileError e) {}
+            string locale = Environment.get_variable ("LC_ALL") ?? "";
+            if (locale == "") locale = Environment.get_variable ("LC_MESSAGES") ?? "";
+            if (locale == "") locale = Environment.get_variable ("LANG") ?? "";
+            if (locale == "C" || locale == "POSIX") return true;
+            string list = (Environment.get_variable ("LANGUAGE") ?? "") + ":" + locale;
+            foreach (string tag in list.split (":")) {
+                var code = tag.down ().split_set ("_-@.", 2)[0];
+                if (code == "ru" || code == "en") return code == "en";
+            }
+            return true;
+        }
+
+        private void update_language () {
+            bool en = shell_english ();
+            button.tooltip_text = en ? "Okolitsa · Appearance and menu" : "Околица · Оформление и меню";
+            button.update_property (Gtk.AccessibleProperty.LABEL, en ? "Okolitsa settings" : "Управление Околицей", -1);
+        }
+
         construct {
             button = new Gtk.Button ();
             button.add_css_class ("bar-widget");
-            button.tooltip_text = "Околица · Оформление и меню";
-            button.update_property (Gtk.AccessibleProperty.LABEL, "Управление Околицей", -1);
+            update_language ();
+            var hover = new Gtk.EventControllerMotion ();
+            hover.enter.connect ((x, y) => update_language ());
+            button.add_controller (hover);
             var mark = new Gtk.DrawingArea () {
                 content_width = 20, content_height = 20,
                 halign = Gtk.Align.CENTER, valign = Gtk.Align.CENTER

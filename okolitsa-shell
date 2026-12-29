@@ -14,6 +14,8 @@ import time
 
 HOME = Path.home()
 ROOT = HOME / ".local/share/okolitsa-shell"
+sys.path.insert(0, str(ROOT))
+from okolitsa_i18n import tr
 STATE = HOME / ".local/state/okolitsa-shell"
 CFG = HOME / ".config/niti-vala"
 STYLES = CFG / "styles"
@@ -41,7 +43,7 @@ def encode(obj):
 
 def write(path, payload):
     if path.is_symlink():
-        raise ValueError(f"Символическая ссылка вместо файла {path}")
+        raise ValueError(tr("Символическая ссылка вместо файла {path}").format(path=path))
     if data(path) == payload:
         return
     if payload is None:
@@ -57,11 +59,11 @@ def base(text):
     if BEGIN not in text and IMPORT not in text and END not in text:
         return text
     if any(text.count(tag) != 1 for tag in (IMPORT, BEGIN, END)):
-        raise ValueError("Изменены маркеры модуля в main.scss")
+        raise ValueError(tr("Изменены маркеры модуля в main.scss"))
     before, after = text.replace(IMPORT, "").split(BEGIN)
     body, rest = after.split(END)
     if any(line not in [include(part) for part in PARTS] for line in body.splitlines(True)):
-        raise ValueError("Внутри блока модуля есть дополнительные правила")
+        raise ValueError(tr("Внутри блока модуля есть дополнительные правила"))
     return before + rest
 
 
@@ -144,11 +146,11 @@ def surface(parts):
 def configure(parts):
     for item in (MAIN, GRID, META, SCSS, GTK, EXTRA):
         if item.is_symlink():
-            raise ValueError(f"Не меняю ссылку {item}")
+            raise ValueError(tr("Не меняю ссылку {item}").format(item=item))
     if not MAIN.is_file() or not (STYLES / ".shipped").is_file():
-        raise ValueError("Сначала запустите панель Niti")
+        raise ValueError(tr("Сначала запустите панель Niti"))
     if SCSS.exists() and not META.exists():
-        raise ValueError(f"Уже существует собственный стиль {SCSS}")
+        raise ValueError(tr("Уже существует собственный стиль {SCSS}").format(SCSS=SCSS))
     saved = {path: data(path) for path in (MAIN, SCSS, GRID, META, EXTRA)}
     state = json.loads(saved[META] or b"{}")
     old = saved[MAIN].decode()
@@ -160,7 +162,7 @@ def configure(parts):
     grid = saved[GRID]
     config = json.loads(grid or b"{}")
     if not isinstance(config, dict):
-        raise ValueError("Некорректный appgrid.json")
+        raise ValueError(tr("Некорректный appgrid.json"))
     # Respect explicit preferences, application ordering and user-created folders.
     if "apps" in parts and "apps" not in selected(old):
         if "show_labels" not in config:
@@ -186,7 +188,7 @@ def configure(parts):
     sys.path.insert(0, str(ROOT))
     import desktop
     if any(saved[path] != data(path) for path in saved):
-        raise ValueError("Настройки изменились во время проверки. Повторите попытку.")
+        raise ValueError(tr("Настройки изменились во время проверки. Повторите попытку."))
     try:
         if parts:
             write(SCSS, module)
@@ -213,14 +215,14 @@ def configure(parts):
 
 
 def main():
-    cli = argparse.ArgumentParser(description="Оформление рабочего стола Niti")
+    cli = argparse.ArgumentParser(description=tr("Оформление рабочего стола Niti"))
     cli.add_argument("action", choices=["on", "off", "status", "set", "gtk-sync"])
     cli.add_argument("parts", nargs="*", metavar="|".join(PARTS))
     args = cli.parse_args()
     if os.getuid() == 0:
-        cli.error("Запускайте в пользовательском сеансе")
+        cli.error(tr("Запускайте в пользовательском сеансе"))
     if (args.parts and args.action != "set") or not set(args.parts) <= set(PARTS):
-        cli.error("Пример: okolitsa-shell set panel shade apps")
+        cli.error(tr("Пример: okolitsa-shell set panel shade apps"))
     os.umask(0o077)
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / "lock").open("a") as guard:

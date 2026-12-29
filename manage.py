@@ -10,6 +10,8 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from okolitsa_i18n import tr
 HOME = Path.home()
 LOCAL = HOME / ".local"
 ROOT = LOCAL / "share/okolitsa-shell"
@@ -28,7 +30,7 @@ PAYLOADS.update({"settings.css": ROOT/"settings.css", "surface.css": ROOT/"surfa
 EXTRAS = ("settings.css", "surface.css", "okolitsa-gtk.path", "okolitsa-gtk.service")
 
 
-ADDITIONS = ("applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "libokolitsa-menu.so", "Gtk4LayerShell-1.0.typelib")
+ADDITIONS = ("okolitsa_i18n.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "libokolitsa-menu.so", "Gtk4LayerShell-1.0.typelib")
 EXTRAS = EXTRAS + ADDITIONS
 PAYLOADS.update({name: ROOT/name for name in ADDITIONS})
 
@@ -53,7 +55,7 @@ def digest(path):
 
 def replace(path, body, mode=0o600):
     if path.is_symlink():
-        sys.exit(f"Отказ от замены ссылки {path}")
+        sys.exit(tr("Отказ от замены ссылки {path}").format(path=path))
     if path.is_file() and path.read_bytes()==body and (path.stat().st_mode & 0o777)==mode:
         return
     path.parent.mkdir(exist_ok=True, parents=True)
@@ -69,7 +71,7 @@ def require_arch(header, name):
     expected = {"aarch64": 183, "x86_64": 62}.get(machine)
     if (not expected or len(header) < 20 or header[:6] != b"\x7fELF\x02\x01"
             or int.from_bytes(header[18:20], "little") != expected):
-        raise SystemExit(f"Файл {name} не подходит для {machine}. Проверьте архитектуру архива.")
+        raise SystemExit(tr("Файл {name} не подходит для {machine}. Проверьте архитектуру архива.").format(name=name, machine=machine))
 
 
 def run():
@@ -78,19 +80,19 @@ def run():
     cli.add_argument("--styles-only", action="store_true", help="Keep the current settings application")
     args = cli.parse_args()
     if os.getuid() == 0:
-        sys.exit("Запускайте без sudo в сеансе Niri")
+        sys.exit(tr("Запускайте без sudo в сеансе Niri"))
     os.umask(0o077)
     record = json.loads(RECORD.read_text()) if RECORD.exists() else {}
     for name, sha in record.get("files", {}).items():
         path = PAYLOADS[name]
         if path.is_symlink() or digest(path) != sha:
-            sys.exit(f"Сохранены ручные изменения в {path}. Проверьте файл перед продолжением.")
+            sys.exit(tr("Сохранены ручные изменения в {path}. Проверьте файл перед продолжением.").format(path=path))
     if args.action == "uninstall":
         if not record:
-            sys.exit("Нет записи об установке")
+            sys.exit(tr("Нет записи об установке"))
         with_ui = "niri-settings" in record["files"]
         if with_ui and (not PREVIOUS.is_file() or digest(PREVIOUS) != record["original"]):
-            sys.exit("Проверьте резервную копию настроек")
+            sys.exit(tr("Проверьте резервную копию настроек"))
         if "okolitsa-gtk.path" in record["files"]:
             monitor(False)
         subprocess.run([HELPER, "off"], check=True)
@@ -110,40 +112,40 @@ def run():
         HELPER.unlink()
         STYLE.unlink()
         RECORD.unlink()
-        print("Оформление отключено. Резервная копия сохранена.")
+        print(tr("Оформление отключено. Резервная копия сохранена."))
         return
     updating = args.action == "upgrade"
     if updating:
         if not record or not {"okolitsa-shell", "okolitsa-shell.scss"} <= record["files"].keys():
-            sys.exit("Отсутствует установленная версия")
+            sys.exit(tr("Отсутствует установленная версия"))
         args.styles_only = "niri-settings" not in record["files"]
         if not args.styles_only and (not PREVIOUS.exists() or digest(PREVIOUS) != record["original"]):
-            sys.exit("Проверьте исходную резервную копию настроек")
+            sys.exit(tr("Проверьте исходную резервную копию настроек"))
     elif record:
-        sys.exit("Уже установлено. Для включения выполните ~/.local/bin/okolitsa-shell on")
+        sys.exit(tr("Уже установлено. Для включения выполните ~/.local/bin/okolitsa-shell on"))
     names = list(PAYLOADS)
     if args.styles_only:
         names.remove("niri-settings")
     if any(not (HERE/name).is_file() for name in names):
-        sys.exit("Распакуйте комплект или соберите niri-settings. Для одних стилей есть --styles-only.")
+        sys.exit(tr("Распакуйте комплект или соберите niri-settings. Для одних стилей есть --styles-only."))
     for item in [*GRIDLIBS, "libokolitsa-menu.so", *([] if args.styles_only else ["niri-settings"])]:
         with (HERE/item).open("rb") as f:
             require_arch(f.read(20), item)
     if any(p.is_symlink() for p in [HELPER, STYLE, PREVIOUS, RECORD, SETTINGS]):
-        sys.exit("Проверьте символические ссылки в целевых путях")
+        sys.exit(tr("Проверьте символические ссылки в целевых путях"))
     if not args.styles_only:
         if not SETTINGS.is_file() or not os.access(SETTINGS, os.X_OK):
-            sys.exit("Требуется пользовательская сборка настроек «Околицы» или --styles-only")
+            sys.exit(tr("Требуется пользовательская сборка настроек «Околицы» или --styles-only"))
         if not updating and PREVIOUS.exists() and digest(SETTINGS) != digest(PREVIOUS):
-            sys.exit(f"Сохранена предыдущая версия. Проверьте {PREVIOUS}")
+            sys.exit(tr("Сохранена предыдущая версия. Проверьте {PREVIOUS}").format(PREVIOUS=PREVIOUS))
     for path in (HELPER, STYLE):
         if not updating and path.exists():
-            sys.exit(f"Уже существует {path}")
+            sys.exit(tr("Уже существует {path}").format(path=path))
     if not args.styles_only and not PREVIOUS.exists():
         replace(PREVIOUS, SETTINGS.read_bytes(), 0o700)
     for key in EXTRAS:
         if PAYLOADS[key].is_symlink() or (PAYLOADS[key].exists() and key not in record.get("files", {})):
-            sys.exit(f"Существующий файл {PAYLOADS[key]}")
+            sys.exit(tr("Существующий файл {file}").format(file=PAYLOADS[key]))
     if updating:
         old = {p: p.read_bytes() if p.exists() else None for p in (PAYLOADS[n] for n in names)}
         before = subprocess.check_output([HELPER, "status"], text=True).strip().split()
@@ -186,7 +188,7 @@ def run():
         for p in (HELPER, STYLE, *(PAYLOADS[n] for n in EXTRAS)):
             p.unlink(missing_ok=True)
         raise
-    print("Околица обновлена" if updating else "Околица включена")
+    print(tr("Околица обновлена") if updating else tr("Околица включена"))
 
 
 if __name__ == "__main__":

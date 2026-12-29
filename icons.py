@@ -4,6 +4,11 @@ import json
 
 # Paths contain no text, fonts or external images. A partial set inherits Runy.
 PATHS = {
+    "notes":"M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM14 21v-6h6M8 8h8M8 12h4",
+    "chat":"M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-6 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6",
+    "smile":"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9v1m6-1v1M8.5 14a4 4 0 0 0 7 0",
+    "translate":"M2 5h12M8 3v2M12 5q-1 8-9 12M5 9q1.5 4 5.5 6M12 21l5-12 5 12m-8-4h6",
+    "clipboard":"M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9ZM8 12h8M8 16h6",
     "metronome":"M15 5.5 14 3H9.5L3 21h18l-2.5-7 M11.75 14.75l9-11 M11.75 13.25a1.5 1.5 0 1 1 0 3 1.5 1.5 0 1 1 0-3Z",
     "mark":"M2.5 18.5 12 3.5l9.5 15H16l-4-6.5-4 6.5Z",
     "apps":"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -109,6 +114,7 @@ SYMBOLS = {
 PATHS.update({"down":"m6 9 6 6 6-6","up":"m6 15 6-6 6 6"})
 APPS = {
     "org.okolitsa.Takt":("metronome","teal"),
+    "io.github.dreamw0rk.Takt":("metronome","teal"),
     "org.plafon.NitiSettings":("settings","blue"),"org.plafonlinux.AtomicBooster":("rocket","orange"),
     "org.plafon.Diski":("disk","sky"),"org.gnome.DiskUtility":("drive","violet"),"org.gnome.Nautilus":("folder","blue"),
     "org.plafon.PipeMix":("sliders","teal"),"org.plafon.Shwabra":("clean","orange"),
