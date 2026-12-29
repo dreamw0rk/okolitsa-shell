@@ -4,6 +4,10 @@
 
 Okolitsa is a user extension for the Niti shell. Its panel widget opens a command menu and lets you choose which of 14 desktop components to style. Choose **Interface language** in the panel widget or **Settings → Interface language** in the command menu. Highlight Takt and press Enter to launch it, or Right to choose a tool. The native build takes precedence over Flatpak. Choose System default, Русский or English. Unsupported locales fall back to English. [Takt](https://github.com/dreamw0rk/takt) is a separate, optional launcher.
 
+## Preview · Command search
+
+Type `>` in search to see commands. Try `> theme nord`, `> wallpaper`, `> focus 45`, `> focus stop` or `> updates`. Desktop actions require the updated Okolitsa profile and a Niti session. The focus timer preserves an existing Do Not Disturb setting. The theme gallery is optional.
+
 ## Install from the Niti catalog
 
 You need a running Niti session with Forgejo release support, the `balanced` or `full` profile and an x86_64 or aarch64 system. The profile uses native libraries built for NitiVala `7d88b11` and NiriSettings `b391763`. Verify compatibility before applying it to another build.

@@ -59,6 +59,12 @@ def names():
 reload_language()
 
 EN = {
+    "Осталось {} мин": "{} min left",
+    "Фокус на {} мин": "Focus for {} min",
+    "Завершить фокус": "End focus",
+    "Фокус завершён": "Focus ended",
+    "Фокус уже включён": "Focus is already on",
+    "Не удалось включить фокус": "Could not start focus",
     "Очистить поиск · Esc": "Clear search · Esc",
     "Околица": "Okolitsa",
     "Приложения": "Applications",

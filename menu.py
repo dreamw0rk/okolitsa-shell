@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -26,41 +25,14 @@ import applications
 import okolitsa_i18n as locale_ui
 from okolitsa_i18n import tr
 
-CATALOG = HOME/".local/share/okolitsa-themes/catalog.json"
-THEME = HOME/".local/bin/okolitsa-theme"
-THEME_KEY = HOME/".config/yantar/config.json"
+from desktop_commands import (CATALOG, THEME, THEME_KEY, SETTINGS, Row, read_json,
+                              page_id, shared_rows, focus_row)
+import focus_timer
+
 STYLE = HOME/".config/niti-vala/styles/main.scss"
 LABELS = {"home":"Околица", "apps":"Приложения", "windows":"Окна", "style":"Оформление",
           "themes":"Темы", "shots":"Снимки экрана", "settings":"Настройки", "tools":"Инструменты",
           "system":"Система", "language":"Язык интерфейса", "takt":"Такт"}
-SETTINGS = [
- ("net","Сеть","wifi","wifi ethernet vpn интернет"),("bluetooth","Bluetooth","bluetooth","устройства"),
- ("notifications","Уведомления","bell","баннеры звук"),("appearance","Внешний вид","palette","шрифты цвета"),
- ("wallpapers","Обои","image","фон"),("displays","Дисплеи","display","мониторы разрешение масштаб retina"),
- ("nightlight","Ночной свет","moon","температура"),("audio","Звук","volume","громкость микрофон"),
- ("power","Питание","power","энергосбережение сон"),("powermenu","Меню питания","power","выключение"),
- ("keyboard","Клавиатура","keys","раскладка ввод сочетания"),("default-apps","Приложения по умолчанию","apps","программы"),
- ("online-accounts","Сетевые учётные записи","users","аккаунты"),("users","Пользователи","users","пароль вход"),
- ("layouts","Макеты окон","windows","раскладки"),("settings","Менеджер окон","windows","niri рамки"),
- ("vala-wip","Рабочий стол","grid","панель док"),("vala-wip-quickcenter","Быстрое меню","sliders","шторка"),
- ("luch","Луч","signal","трансляция"),("printer","Печать и сканы","print","принтер"),
- ("extensions","Расширения","package","плагин околица иконки значки"),("search","Поиск","search","поисковики"),
- ("sharing","Общий доступ","connections","общие папки"),("diag","Диагностика","monitor","состояние"),
- ("about","О системе","info","версия ядро alt")]
-NIRI_PAGES = {"net","appearance","wallpapers","nightlight","powermenu","default-apps","users","layouts","settings"}
-def page_id(key):
-    if key in ("about","displays"):
-        return key
-    return ("tuner-niri-" if key in NIRI_PAGES else "tuner-niti-") + key
-
-
-def read_json(file):
-    try:
-        return json.loads(file.read_text())
-    except (OSError,ValueError):
-        return {}
-
-
 def read_colors():
     values = dict(surface="#f6fafe", on_surface="#171c1f", primary="#1b6585", on_primary="#ffffff")
     try:
@@ -102,17 +74,6 @@ def live_windows():
         return json.loads(command("niri","msg","-j","windows"))
     except (ValueError, OSError, subprocess.SubprocessError):
         return []
-
-
-@dataclass
-class Row:
-    title: str
-    icon: str
-    kind: str
-    value: object
-    hint: str = ""
-    keywords: str = ""
-    section: str = ""
 
 
 def area(key,icon,words):
@@ -169,30 +130,10 @@ def build_lists():
                       overlay(tr("Переключатель окон"),"switch","AppSwitcher","Alt Tab","switch")]
     for w in sorted(live_windows(),key=lambda w:w["workspace_id"] or 0):
         pages["windows"].append(Row(w["title"] or w["app_id"] or tr("Окно"),"windows","focus",int(w["id"]),w["app_id"] or ""))
-    pages["style"]=[
-        area("themes","palette","цвета colors темы themes"),
-        Row(tr("Следующие обои"),"right","wall","next","","сменить фон next background"),
-        Row(tr("Предыдущие обои"),"left","wall","prev","","previous background"),
-        Row(tr("Выбрать обои"),"image","settings","wallpapers","","wallpaper"),
-        Row(tr("Внешний вид и шрифты"),"settings","settings","appearance","","fonts стиль"),
-        Row(tr("Настроить Околицу"),"sliders","settings","extensions","","панель иконки расширения plugin")]
-    selected=read_json(THEME_KEY).get("theme")
-    catalog=read_json(CATALOG)
-    for key, data in catalog.items():
-        if not key.startswith("omarchy-") and key!="00-okolitsa":
-            continue
-        pages["themes"].append(Row(data["name"],"palette","theme",key,"✓" if key==selected else "",
-                                   "theme тема "+key))
-    if not pages["themes"]:
-        pages["style"].pop(0)
-    if not selected or not selected.startswith("omarchy-"):
-        pages["style"]=[r for r in pages["style"] if r.kind!="wall"]
-    elif len(catalog.get(selected,{}).get("wallpapers",[])) < 2:
-        pages["style"]=[r for r in pages["style"] if r.kind!="wall"]
-    pages["shots"]=[Row(tr("Выбрать область"),"camera","niri","screenshot","Print","скриншот область"),
-                    Row(tr("Весь экран"),"display","niri","screenshot-screen","Ctrl Print","скриншот весь экран"),
-                    Row(tr("Активное окно"),"windows","niri","screenshot-window","Alt Print","скриншот окно")]
-    pages["settings"]=[Row(tr(title),icon,"settings",key,"",key+" "+terms) for key,title,icon,terms in SETTINGS]
+    for key, rows in shared_rows().items():
+        pages[key].extend(rows)
+    if pages["themes"]:
+        pages["style"].insert(0, area("themes","palette","цвета colors темы themes"))
     pages["settings"].insert(0, area("language", "settings", "language locale язык интерфейса"))
     preference = locale_ui.choice()
     pages["language"] = [Row(title, "settings", "language", key, "✓" if key == preference else "")
@@ -204,13 +145,9 @@ def build_lists():
         ("org.plafon.Sunduk.desktop",tr("Сундук"),"archive"),("btop.desktop",tr("Монитор ресурсов"),"monitor")]:
         if did in by_id:
             pages["tools"].append(Row(label,icon,"launch",by_id[did],keywords=did))
-    pages["tools"].append(Row(tr("Обновления системы"),"update","updates",None,keywords="update обновить"))
-    pages["system"]=[overlay(tr("Быстрые настройки"),"sliders","QuickCenter","","шторка"),
-                     overlay(tr("Календарь"),"calendar","Calendar","","calendar date"),
-                     Row(tr("О системе"),"info","settings","about"),
-                     Row(tr("Диагностика"),"monitor","settings","diag"),
-                     Row(tr("Заблокировать экран"),"lock","lock",None,"Super L","lock"),
-                     overlay(tr("Питание и выход"),"power","QuickCenterPower","Super ⇧ ⌫","выключение перезагрузка reboot shutdown")]
+    pages["system"].extend([
+        Row(tr("Заблокировать экран"),"lock","lock",None,"Super L","lock"),
+        overlay(tr("Питание и выход"),"power","QuickCenterPower","Super ⇧ ⌫","выключение перезагрузка reboot shutdown")])
     for section,rows in pages.items():
         for item in rows:
             item.section=section
@@ -235,8 +172,18 @@ def can_enter(entry, state):
 
 
 def matches(pages, section, query):
-    q=normal(query)
-    if not q:
+    commands_only = query.lstrip().startswith(">")
+    search = query.lstrip()[1:] if commands_only else query
+    q=normal(search)
+    if section in {"home","system"} and re.match(r"^(?:focus|фокус)\s",q):
+        timers = [row for row in pages["system"] if row.kind == "timer"]
+        arg = search.strip().casefold().split(maxsplit=1)[-1]
+        if arg in ("стоп","stop","off"):
+            return [row for row in timers if row.value=="stop"]
+        if not re.fullmatch("[0-9]{1,3}",arg) or not 1 <= int(arg) <= 180:
+            return []
+        return [focus_row(str(int(arg)))] if any(row.value!="stop" for row in timers) else []
+    if not q and not commands_only:
         return pages[section]
     layout=str.maketrans('qwertyuiop[]asdfghjkl;\'zxcvbnm,.', 'йцукенгшщзхъфывапролджэячсмитьбю')
     reverse={v:k for k,v in layout.items()}
@@ -246,6 +193,12 @@ def matches(pages, section, query):
     groups=pages.values() if section=="home" else [pages[section]]
     for items in groups:
         for item in items:
+            if commands_only and q in ("фон","обои","wallpaper","background") and not (
+                item.kind=="wall" or (item.kind=="settings" and item.value=="wallpapers")
+            ):
+                continue
+            if commands_only and item.kind in {"launch","focus","open","takt","language"}:
+                continue
             titles = [normal(item.title)]
             if item.kind not in ("focus", "launch", "theme") or (
                 item.kind == "launch" and item.value.get_id() in applications.TITLES
@@ -287,6 +240,7 @@ def dispatch(row):
     elif row.kind=="wall":launch(THEME,row.value)
     elif row.kind=="popup":command("niti","--open-window",row.value)
     elif row.kind=="focus":command("niri","msg","action","focus-window","--id",str(row.value))
+    elif row.kind=="timer":focus_timer.change(row.value)
     elif row.kind=="updates":command("niti","--toggle-popover","systeminfo")
     elif row.kind=="lock":launch("seni-lockscreen")
     elif row.kind=="niri":command("niri","msg","action",row.value)
@@ -531,7 +485,7 @@ class Palette(Gtk.Application):
                     swatches.append(chip)
                 line.append(swatches)
             hint=item.hint
-            if query.strip() and item.section!="home" and self.section=="home":
+            if query.strip() and item.section!="home" and self.section=="home" and not item.remaining:
                 hint=tr(LABELS[item.section])
             if hint=="✓":
                 line.append(self.glyph("check",17))

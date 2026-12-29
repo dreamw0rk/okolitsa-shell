@@ -30,7 +30,7 @@ PAYLOADS.update({"settings.css": ROOT/"settings.css", "surface.css": ROOT/"surfa
 EXTRAS = ("settings.css", "surface.css", "okolitsa-gtk.path", "okolitsa-gtk.service")
 
 
-ADDITIONS = ("okolitsa_i18n.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "libokolitsa-menu.so", "Gtk4LayerShell-1.0.typelib")
+ADDITIONS = ("okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "applications.py", "menu.py", "desktop.py", "icons.py", "symbolic.json", "libokolitsa-menu.so", "Gtk4LayerShell-1.0.typelib")
 EXTRAS = EXTRAS + ADDITIONS
 PAYLOADS.update({name: ROOT/name for name in ADDITIONS})
 
