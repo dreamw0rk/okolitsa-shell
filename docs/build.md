@@ -12,6 +12,7 @@
 
 ## Исходники компонентов
 
-- [NitiVala](../LICENSES/Niti-LICENSE) поставляется в релизе как `NitiVala-source.tar.gz`. Изменения в сетке и сервисе приложений находятся в [appgrid.patch](../appgrid.patch).
+- [NitiVala](../LICENSES/Niti-LICENSE) поставляется как `NitiVala-source.tar.gz` для интерфейса виджета. [Патч](../appgrid.patch) и [сценарий сборки](../build-grid.sh) сохранены для исследования прежней сетки. Сборка стандартных архивов и виджета обходится без них.
+- Для проверки перехода распакуйте доверенный архив 6.2.0 той же архитектуры отдельно. В новом комплекте выполните `python3 verify.py --previous /путь/к/распакованной/Околице-6.2.0`. Проверка запускает установщик предыдущего выпуска во временном профиле и проверяет оба режима, защиту от изменённых библиотек и удаление.
 - [NiriSettings](../LICENSES/NiriSettings-LICENSE) поставляется как `NiriSettings-base.tar.gz`. Сначала применяется [патч галереи](../themes/niri-settings.patch), затем для полного варианта [патч оформления](../local-style.patch).
 - Для метаданных GTK предусмотрена [лицензия gtk4-layer-shell](../LICENSES/Gtk4LayerShell-LICENSE). [Темы Omarchy](https://github.com/basecamp/omarchy/tree/f4378f0de5b44d331ee943746a97872b718a6c18/themes) скачиваются отдельно с проверкой контрольных сумм по [манифесту](../themes/manifest.json).

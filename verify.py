@@ -34,6 +34,13 @@ with tempfile.TemporaryDirectory() as temp:
     (cfg/"styles/okolitsa-shell.scss").unlink(missing_ok=True)
     previous = hash_file(main)
     grid = cfg/"appgrid.json"
+    dropins = [user/".config/systemd/user"/(name+".service.d")/"90-okolitsa-grid.conf"
+               for name in ("niti", "niti-appgrid")]
+    libraries = user/".local/share/okolitsa-shell/niti"
+    pins = user/".config/niti/launcher-pinned.json"
+    pins.parent.mkdir(parents=True)
+    favorites = b'["kitty", "org.gnome.Nautilus"]\n'
+    pins.write_bytes(favorites)
     settings = user/".local/share/okolitsa-themes/bin/niri-settings"
     settings.parent.mkdir(parents=True)
     backup = home/".local/state/okolitsa-shell/settings-before"
@@ -62,6 +69,11 @@ with tempfile.TemporaryDirectory() as temp:
     (niri/"binds.kdl").write_text("binds {\n}\n")
     (niri/"config.kdl").write_text('include "binds.kdl"\n')
     run(sys.executable, here/"manage.py", "install")
+    assert run(helper, "grid", "status") == "stock"
+    assert not libraries.exists() and not any(f.exists() for f in dropins)
+    assert not grid.exists()
+    run(helper, "grid", "legacy", ok=False)
+    assert not any(f.exists() for f in dropins)
     assert "Mod+Alt+Space" in (niri/"binds.kdl").read_text()
     assert json.loads((cfg/"panel.json").read_text())["zones"]["left"][0]=="okolitsa-menu"
     assert (user/".local/share/icons/Okolitsa-Light/scalable/apps/kitty.svg").exists()
@@ -95,12 +107,10 @@ with tempfile.TemporaryDirectory() as temp:
         expect = " ".join(parts) or "off"
         assert run(helper, "set", *parts) == expect
         assert run(helper, "status") == expect
-        assert grid.exists() == bool(mask[2])
+        assert not grid.exists() and not any(f.exists() for f in dropins)
         assert gtk.read_text().endswith(baseline)
         assert gtk.read_text().startswith("@import") == bool(mask[10] or mask[11])
         assert (gtk.parent/"okolitsa-shell.css").exists() == bool(mask[10] or mask[11])
-        if grid.exists():
-            assert json.loads(grid.read_text()) == {"show_labels": True}
         print("OK", expect)
     run(helper, "off")
     assert hash_file(main) == previous and not grid.exists()
@@ -113,6 +123,16 @@ with tempfile.TemporaryDirectory() as temp:
     assert (cfg/"panel.json").read_bytes()==initial_panel
     assert not (user/".local/bin/okolitsa-menu").exists()
     print("OK menu, workspace order, icons and shortcut rollback")
+    custom_drop = b"[Service]\n# user setting\n"
+    dropins[0].parent.mkdir(parents=True, exist_ok=True)
+    dropins[0].write_bytes(custom_drop)
+    user_grid = b'{"pages":[{"items":["folder-1","example"]}],"folders":[]}\n'
+    grid.write_bytes(user_grid)
+    for command in [("set","apps"), ("set","panel"), ("on",), ("off",)]:
+        run(helper, *command)
+        assert grid.read_bytes() == user_grid and pins.read_bytes() == favorites
+        assert dropins[0].read_bytes() == custom_drop and not dropins[1].exists()
+    print("OK stock grid, labels, folders, favorites and foreign service files untouched")
     custom = {"pages": [{"items": ["example"]}], "show_labels": False}
     grid.write_text(json.dumps(custom))
     run(helper, "on")
@@ -142,4 +162,72 @@ with tempfile.TemporaryDirectory() as temp:
     run(sys.executable, here/"manage.py", "uninstall")
     assert hash_file(settings) == binary and not entry.exists()
     assert hash_file(main) == previous and (cfg/"panel.json").read_bytes() == initial_panel
+    assert dropins[0].read_bytes() == custom_drop and not dropins[1].exists()
+    assert not libraries.exists() and pins.read_bytes() == favorites
     print("OK stock settings preserved across reinstall, upgrade and removal")
+
+    # Optional migration test using a trusted, unpacked release for this architecture.
+    if len(sys.argv) == 3 and sys.argv[1] == "--previous":
+        previous_installer = Path(sys.argv[2]).resolve()/"manage.py"
+        dropins[0].unlink()
+        grid.write_bytes(user_grid)
+        run(sys.executable, previous_installer, "install", "--styles-only")
+        run(helper, "set", "panel", "apps")
+        old_services = [f.read_bytes() for f in dropins]
+        old_libs = {p:hash_file(p) for p in libraries.iterdir()}
+        assert len(old_libs) == 2 and all(b"LD_LIBRARY_PATH=" in d for d in old_services)
+        assert json.loads(grid.read_bytes())["show_labels"] is True
+        run(sys.executable, here/"manage.py", "upgrade")
+        assert run(helper, "status") == "panel apps"
+        assert run(helper, "grid", "status") == "legacy"
+        run(helper, "set", "panel")
+        assert [f.read_bytes() for f in dropins] == old_services
+        run(helper, "set", "panel", "apps")
+        assert [f.read_bytes() for f in dropins] == old_services
+        assert run(helper, "grid", "stock") == "stock"
+        assert not any(f.exists() for f in dropins)
+        assert json.loads(grid.read_bytes()) == json.loads(user_grid)
+        assert run(helper, "status") == "panel apps"
+        assert pins.read_bytes() == favorites
+        run(helper, "off")
+        run(helper, "on")
+        run(sys.executable, here/"manage.py", "upgrade")
+        assert run(helper, "grid", "status") == "stock"
+        assert not any(f.exists() for f in dropins)
+        assert {p:hash_file(p) for p in libraries.iterdir()} == old_libs
+        print("OK active legacy grid retained through upgrade, independent style switch and migration")
+
+        library = next(iter(old_libs))
+        original_lib = library.read_bytes()
+        library.write_bytes(b"damaged")
+        run(helper, "grid", "legacy", ok=False)
+        assert not any(f.exists() for f in dropins)
+        library.write_bytes(original_lib)
+        dropins[1].write_bytes(custom_drop)
+        run(helper, "grid", "legacy", ok=False)
+        assert not dropins[0].exists() and dropins[1].read_bytes() == custom_drop
+        dropins[1].unlink()
+        assert run(helper, "grid", "legacy") == "legacy"
+        assert [f.read_bytes() for f in dropins] == old_services
+        dropins[0].write_bytes(custom_drop)
+        assert run(helper, "grid", "status") == "mixed"
+        assert run(helper, "grid", "stock") == "stock"
+        assert dropins[0].read_bytes() == custom_drop and not dropins[1].exists()
+        run(sys.executable, here/"manage.py", "uninstall")
+        assert not any(p.exists() for p in old_libs)
+        assert dropins[0].read_bytes() == custom_drop and pins.read_bytes() == favorites
+        print("OK legacy integrity checks, conflict, explicit restore, mixed state and removal")
+
+        dropins[0].unlink()
+        grid.write_bytes(user_grid)
+        run(sys.executable, previous_installer, "install", "--styles-only")
+        run(helper, "set", "panel")
+        run(sys.executable, here/"manage.py", "upgrade")
+        assert run(helper, "grid", "status") == "stock"
+        assert run(helper, "status") == "panel"
+        run(helper, "set", "apps")
+        assert not any(f.exists() for f in dropins)
+        run(sys.executable, here/"manage.py", "uninstall")
+        assert not any(p.exists() for p in old_libs)
+        assert hash_file(main) == previous and pins.read_bytes() == favorites
+        print("OK inactive grid remains inactive on upgrade and apps selection")

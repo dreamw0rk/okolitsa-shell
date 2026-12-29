@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage the local Niti style module and the one AppGrid default it adds."""
+"""Manage Niti styling separately from the optional pre-7 profile grid libraries."""
 import argparse
 from contextlib import ExitStack
 import fcntl
@@ -15,6 +15,7 @@ import time
 
 HOME = Path.home()
 ROOT = HOME / ".local/share/okolitsa-shell"
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 from okolitsa_i18n import tr
 STATE = HOME / ".local/state/okolitsa-shell"
@@ -147,47 +148,57 @@ def surface(parts):
     return css.encode()
 
 
-def configure(parts):
-    for item in (MAIN, GRID, META, SCSS, GTK, EXTRA):
+def configure(parts, grid_mode=None):
+    import desktop
+    # The apps switch is visual only. Do not even read AppGrid settings on the normal path.
+    paths = [MAIN, SCSS, META, EXTRA]
+    for item in (*paths, GTK):
         if item.is_symlink():
             raise ValueError(tr("Не меняю ссылку {item}").format(item=item))
     if not MAIN.is_file() or not (STYLES / ".shipped").is_file():
         raise ValueError(tr("Сначала запустите панель Niti"))
     if SCSS.exists() and not META.exists():
         raise ValueError(tr("Уже существует собственный стиль {SCSS}").format(SCSS=SCSS))
-    saved = {path: data(path) for path in (MAIN, SCSS, GRID, META, EXTRA)}
+    saved = {path: data(path) for path in paths}
     state = json.loads(saved[META] or b"{}")
     old = saved[MAIN].decode()
     new = base(old)
+    previous = selected(old)
+    grid_only = parts is None
+    if grid_only:
+        parts = previous
+    legacy = bool(state.get("grid_hash"))
+    plan = None
+    if grid_mode == "legacy":
+        plan = desktop.plan_grid(True)
+        legacy = True
+    elif grid_mode == "stock" and legacy:
+        plan = desktop.plan_grid(False)
+        legacy = False
+
+    # 6.2 recorded whether it supplied a missing label preference. Only undo that
+    # change when leaving the old grid. Never invent a preference on new installs.
+    if grid_mode == "stock" and "labels" in state:
+        saved[GRID] = desktop.raw(GRID)
+        config = json.loads(saved[GRID] or b"{}")
+        if not isinstance(config, dict):
+            raise ValueError(tr("Некорректный appgrid.json"))
+        origin = state.pop("labels")
+        grid = saved[GRID]
+        if config.get("show_labels") is True:
+            del config["show_labels"]
+            grid = None if origin == "missing" and not config else encode(config)
     module = None
     if parts:
         module = (ROOT / SCSS.name).read_bytes()
+        if legacy:
+            module = b"$legacy-grid: true;\n" + module
         new = IMPORT + new + BEGIN + "".join(include(p) for p in parts) + END
-    grid = saved[GRID]
-    config = json.loads(grid or b"{}")
-    if not isinstance(config, dict):
-        raise ValueError(tr("Некорректный appgrid.json"))
-    # Respect explicit preferences, application ordering and user-created folders.
-    if "apps" in parts and "apps" not in selected(old):
-        if "show_labels" not in config:
-            state["labels"] = "missing" if grid is None else "unset"
-            config["show_labels"] = True
-            grid = encode(config)
-    elif "apps" not in parts and "labels" in state:
-        previous = state.pop("labels")
-        if config.get("show_labels") is True:
-            del config["show_labels"]
-            grid = None if previous == "missing" and not config else encode(config)
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(ROOT))
-    import desktop
-    grid_plan = desktop.plan_grid("apps" in parts)
-    for path in (MAIN, GRID):
-        backup = STATE / ("original-" + path.name)
-        if not META.exists() and saved[path] is not None and not backup.exists():
-            write(backup, saved[path])
+    backup = STATE / "original-main.scss"
+    if not META.exists() and not backup.exists():
+        write(backup, saved[MAIN])
     validate(new.encode(), module)
-    extra = surface(parts)
+    extra = None if grid_only else surface(parts)
     if saved[EXTRA] is not None and not saved[EXTRA].startswith(b"/* OK: managed by okolitsa-shell */\n"):
         raise ValueError(f"Уже существует {EXTRA}")
     if extra:
@@ -201,35 +212,47 @@ def configure(parts):
         change.replace(MAIN, saved[MAIN], new.encode())
         if not parts:
             change.replace(SCSS, saved[SCSS], None)
-        if grid is None and saved[GRID] is not None:
-            # AppGrid does not reload on a delete event. Publish defaults first.
-            change.replace(GRID, saved[GRID], b"{}\n")
-            time.sleep(.45)
-            if data(GRID) == b"{}\n":
-                change.replace(GRID, b"{}\n", None)
-        else:
-            change.replace(GRID, saved[GRID], grid)
-        change.replace(EXTRA, saved[EXTRA], extra)
-        gtk_sync(change)
-        desktop.configure(selected(old), parts, state, change)
-        desktop.apply_grid(grid_plan, state, change)
+        if GRID in saved:
+            if grid is None and saved[GRID] is not None:
+                # AppGrid does not reload on a delete event. Publish defaults first.
+                change.replace(GRID, saved[GRID], b"{}\n")
+                time.sleep(.45)
+                if data(GRID) == b"{}\n":
+                    change.replace(GRID, b"{}\n", None)
+            else:
+                change.replace(GRID, saved[GRID], grid)
+        if not grid_only:
+            change.replace(EXTRA, saved[EXTRA], extra)
+            gtk_sync(change)
+            desktop.configure(previous, parts, state, change)
+        if plan is not None:
+            desktop.apply_grid(plan, state, change)
         change.replace(META, saved[META], encode(state))
         change.commit()
 
 
 def main():
     cli = argparse.ArgumentParser(description=tr("Оформление рабочего стола Niti"))
-    cli.add_argument("action", choices=["on", "off", "status", "set", "gtk-sync"])
+    cli.add_argument("action", choices=["on", "off", "status", "set", "gtk-sync", "grid"])
     cli.add_argument("parts", nargs="*", metavar="|".join(PARTS))
     args = cli.parse_args()
     if os.getuid() == 0:
         cli.error(tr("Запускайте в пользовательском сеансе"))
-    if (args.parts and args.action != "set") or not set(args.parts) <= set(PARTS):
+    if args.action == "grid":
+        if args.parts not in (["status"], ["stock"], ["legacy"]):
+            cli.error("okolitsa-shell grid status|stock|legacy")
+    elif (args.parts and args.action != "set") or not set(args.parts) <= set(PARTS):
         cli.error(tr("Пример: okolitsa-shell set panel shade apps"))
     os.umask(0o077)
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / "lock").open("a") as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
+        if args.action == "grid":
+            import desktop
+            if args.parts[0] != "status":
+                configure(None, args.parts[0])
+            print(desktop.grid_status(json.loads(desktop.raw(META) or b"{}")))
+            return
         if args.action == "gtk-sync":
             gtk_sync()
             if "icons" in selected(MAIN.read_text()):
@@ -239,7 +262,8 @@ def main():
                 desktop.update_icons()
             return
         if args.action != "status":
-            configure([p for p in PARTS if args.action == "on" or p in args.parts])
+            configure([p for p in PARTS if args.action == "on" or p in args.parts],
+                      "stock" if args.action == "off" else None)
         print(" ".join(selected(MAIN.read_text())) or "off")
 
 

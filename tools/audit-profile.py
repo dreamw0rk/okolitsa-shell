@@ -41,8 +41,29 @@ def probe(mode):
             units = home / ".config/systemd/user"
             drop = units / "niti.service.d/90-okolitsa-grid.conf"
             grid_drop = units / "niti-appgrid.service.d/90-okolitsa-grid.conf"
-            for lib in ("launcher", "applications"):
-                write(d.ROOT / f"niti/libniti-{lib}-1.0.so.0", b"stub")
+            if mode == "stock-apps":
+                # A visual change must not parse AppGrid's private format, touch
+                # service configuration, require libraries or restart either unit.
+                write(shell["GRID"], b"unrecognized future format")
+                write(drop, CUSTOM)
+                with patch.dict(configure.__globals__, validate=Mock()), \
+                     patch.object(d, "LIVE", True), \
+                     patch.object(d, "plan_grid", side_effect=AssertionError("grid touched")):
+                    for parts in (["apps"], ["panel"], ["panel", "apps"], []):
+                        configure(parts)
+                        if (b"okolitsaShell.apps;" in shell["MAIN"].read_bytes()) != ("apps" in parts):
+                            raise AssertionError("Style selection did not follow apps")
+                        if d.raw(drop) != CUSTOM or grid_drop.exists() or run.called:
+                            raise AssertionError("A style change touched a service")
+                        if shell["GRID"].read_bytes() != b"unrecognized future format":
+                            raise AssertionError("A style change modified the application grid")
+                return []
+            files = {}
+            for lib in d.GRID_LIBS:
+                path = d.ROOT / "niti" / lib
+                write(path, b"stub")
+                files[lib] = d.hashfile(path)
+            write(d.STATE / "install.json", json.dumps({"files": files}).encode())
             if mode == "conflict":
                 write(drop, CUSTOM)
             reg = Mock()
@@ -91,7 +112,8 @@ def probe(mode):
                  patch.object(d, "registry", return_value=reg), \
                  patch.object(d, "register_widget", register):
                 try:
-                    configure(["commands", "apps"])
+                    # Exercise explicit compatibility mode. Plain apps has no grid side effects.
+                    configure(["commands", "apps"], "legacy")
                 except (ValueError, OSError) as exc:
                     if success:
                         raise
@@ -119,8 +141,8 @@ def probe(mode):
                     raise AssertionError("Failed operation left a partial profile")
                 off_ok = True
                 try:
-                    configure([])  # same operation as 'off' after the attempted change
-                    configure([])  # repeated off must be safe
+                    configure([], "stock")  # same operation as 'off' after the attempted change
+                    configure([], "stock")  # repeated off must be safe
                 except ValueError as exc:
                     off_ok = False
                     print(mode, "off:", str(exc).replace(tmp, "~"))
@@ -198,7 +220,7 @@ def probe_stock():
 
 if __name__ == "__main__":
     failed = False
-    for case in ("control", "conflict", "concurrent", "binds", "grid-race",
+    for case in ("stock-apps", "control", "conflict", "concurrent", "binds", "grid-race",
                  "custom-off", "state", "late-edit", "restart", "stock"):
         differences = probe_stock() if case == "stock" else probe(case)
         print(case, "FAIL — " + ", ".join(differences) if differences else "OK")

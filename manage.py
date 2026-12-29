@@ -36,7 +36,7 @@ PAYLOADS.update({name: ROOT/name for name in ADDITIONS})
 
 
 GRIDLIBS = ("libniti-launcher-1.0.so.0", "libniti-applications-1.0.so.0")
-EXTRAS += GRIDLIBS
+# Only upgrades from older releases can own these files. Never install or replace them.
 PAYLOADS.update({name: ROOT/"niti"/name for name in GRIDLIBS})
 
 
@@ -101,7 +101,7 @@ def run():
             sys.path.insert(0, str(ROOT))
             import desktop
             desktop.uninstall()
-        for name in EXTRAS:
+        for name in (*EXTRAS, *GRIDLIBS):
             if name in record["files"]: PAYLOADS[name].unlink()
         if "okolitsa-gtk.path" in record["files"] and os.getenv("XDG_RUNTIME_DIR"):
             import pwd
@@ -123,16 +123,16 @@ def run():
             sys.exit(tr("Проверьте исходную резервную копию настроек"))
     elif record:
         sys.exit(tr("Уже установлено. Для включения выполните ~/.local/bin/okolitsa-shell on"))
-    elif not args.styles_only and SETTINGS.is_file():
+    elif not args.styles_only:
         # --stock leaves the gallery binary in place for later reuse.
         from desktop_commands import gallery_settings
         args.styles_only = gallery_settings() is None
-    names = list(PAYLOADS)
+    names = [name for name in PAYLOADS if name not in GRIDLIBS]
     if args.styles_only:
         names.remove("niri-settings")
     if any(not (HERE/name).is_file() for name in names):
         sys.exit(tr("Распакуйте комплект или соберите niri-settings. Для одних стилей есть --styles-only."))
-    for item in [*GRIDLIBS, "libokolitsa-menu.so", *([] if args.styles_only else ["niri-settings"])]:
+    for item in ["libokolitsa-menu.so", *([] if args.styles_only else ["niri-settings"])]:
         with (HERE/item).open("rb") as f:
             require_arch(f.read(20), item)
     if any(p.is_symlink() for p in [HELPER, STYLE, PREVIOUS, RECORD, SETTINGS]):
@@ -171,7 +171,12 @@ def run():
         if not args.styles_only:
             replace(SETTINGS, (HERE/"niri-settings").read_bytes(), 0o700)
         monitor(True)
-        record = {"version": 6, "original": digest(PREVIOUS), "files": {k: digest(PAYLOADS[k]) for k in names}}
+        files = {k: digest(PAYLOADS[k]) for k in names}
+        # Keep ownership for uninstall and explicit rollback, never adopt stray libraries.
+        for name in GRIDLIBS:
+            if name in record.get("files", {}):
+                files[name] = record["files"][name]
+        record = {"version": 7, "original": digest(PREVIOUS), "files": files}
         replace(RECORD, json.dumps(record, indent=2).encode())
     except Exception:
         if updating:

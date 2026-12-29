@@ -4,6 +4,7 @@
 @use "sass:math";
 
 $corner: 6px;
+$legacy-grid: false !default;
 $edge: rgba(c.$on_surface, .14);
 $line: rgba(c.$on_surface, .10);
 $hover: rgba(c.$on_surface, .065);
@@ -255,7 +256,7 @@ $sans: "Inter", "Adwaita Sans", sans-serif;
 }
 
 @mixin apps {
-  @include library;
+  @if $legacy-grid { @include library; }
   .search-column {
     font-family: $sans;
     .ai-search-inner {

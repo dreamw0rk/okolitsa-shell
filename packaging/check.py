@@ -49,6 +49,7 @@ def source_checks():
                 require(dest.is_relative_to(ROOT) and dest.exists(), f"{path.name}: {dest}")
     for name in PKG["DATA"]:
         require((ROOT / name).is_file(), f"Missing package input: {name}")
+    require(not any(n.startswith("libniti-") for n in PKG["NATIVE"]), "Bundled Niti override")
     icons = runpy.run_path(str(ROOT / "icons.py"))
     masks = json.loads((ROOT / "symbolic.json").read_text())
     for shape, shade in icons["APPS"].values():
@@ -97,7 +98,13 @@ def verify(directory):
                         and ".." not in Path(item.name).parts, item.name)
             for name in ["panel.py", "okolitsa-shell.plugin", "profile/manage.py", "profile/menu.py"]:
                 require(name in names, name)
-            for name in ["libokolitsa-shell.so", *("profile/"+n for n in PKG["NATIVE"])]:
+            binaries = ["libokolitsa-shell.so", *("profile/"+n for n in PKG["NATIVE"])]
+            # The published 6.2.0 archives predate the separation. Still verify both ELF files.
+            overrides = {n for n in names if Path(n).name.startswith("libniti-")}
+            if doc["version"] == "6.2.0" and overrides:
+                binaries.extend(["profile/libniti-launcher-1.0.so.0", "profile/libniti-applications-1.0.so.0"])
+            require(overrides.issubset(binaries), "Bundled Niti override")
+            for name in binaries:
                 binary = tar.extractfile(name).read()
                 require(binary[:6] == b"\x7fELF\x02\x01" and
                         int.from_bytes(binary[18:20], "little") == machine, name)

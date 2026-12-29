@@ -47,8 +47,7 @@ awk '/^BuildRequires:/ {print $2}' /settings/build-aux/altlinux/*.spec.in |
         rust rust-cargo gobject-introspection-devel libgtk4-gir-devel libadwaita-gir-devel \
         libjson-glib-gir-devel libpeas2-gir-devel libgtk4-layer-shell-devel-vala libgtk4-layer-shell-gir-devel
 bash build-widget.sh
-bash build-grid.sh
-cp libokolitsa-menu.so libniti-*.so.0 /usr/lib64/girepository-1.0/Gtk4LayerShell-1.0.typelib /artifacts/
+cp libokolitsa-menu.so /usr/lib64/girepository-1.0/Gtk4LayerShell-1.0.typelib /artifacts/
 cd /settings
 git apply /project/themes/niri-settings.patch
 cp -a . /gallery/

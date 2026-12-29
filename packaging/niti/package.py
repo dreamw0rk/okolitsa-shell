@@ -21,10 +21,7 @@ DATA = (
     "LICENSES/Gtk4LayerShell-LICENSE", "LICENSES/Niti-LICENSE",
     "LICENSES/NiriSettings-LICENSE",
 )
-NATIVE = (
-    "libokolitsa-menu.so", "libniti-launcher-1.0.so.0",
-    "libniti-applications-1.0.so.0", "niri-settings",
-)
+NATIVE = ("libokolitsa-menu.so", "niri-settings")
 
 
 def digest(body):

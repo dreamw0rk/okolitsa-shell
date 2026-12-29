@@ -119,6 +119,12 @@ def verify():
         do("install")
         app.refresh()
         assert len(app.rows) == 14 and all(r.get_active() for r in app.rows.values())
+        if json.loads(panel.RECORD.read_text()).get("version", 0) >= 7:
+            assert subprocess.check_output([panel.HELPER,"grid","status"],text=True).strip() == "stock"
+            assert not (home/".local/share/okolitsa-shell/niti").exists()
+            assert not (cfg/"appgrid.json").exists()
+            for unit in ("niti","niti-appgrid"):
+                assert not (home/f".config/systemd/user/{unit}.service.d/90-okolitsa-grid.conf").exists()
         do("apply",["panel","shade","icons"])
         do("upgrade")
         app.refresh()

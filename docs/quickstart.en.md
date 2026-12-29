@@ -30,7 +30,9 @@ You need a running Niti session with Forgejo release support, the `balanced` or 
 
 3. Click the sliders icon on the panel. You can open the menu immediately. Select **Установить оформление** to apply the desktop profile. This can restart the panel and app grid. The widget runs inside the panel process and can read and write files, use the session bus and run commands as your user.
 
-Once the profile is installed, press **Super + Alt + Space** for commands, **Super + G** for the app grid and **Ctrl + D** to toggle a favorite. The [Omarchy gallery](../themes/README.md) is optional.
+Once the profile is installed, press **Super + Alt + Space** for commands and **Super + G** for the app grid. Use **Ctrl + D** in the command menu to toggle a favorite. The [Omarchy gallery](../themes/README.md) is optional.
+
+**Development builds.** New installs use the system Niti grid and search. Changing the app menu style leaves service configuration and favorites alone. Updating an older profile keeps its current grid mode. Choose **Use system grid** in the widget or run `~/.local/bin/okolitsa-shell grid stock`. The favorites strip and Ctrl+D inside the grid may disappear. Use `grid status` to check the mode. Only upgraded profiles with verified copies of their old libraries can use `grid legacy` to switch back.
 
 For a full rollback, first choose **Удалить оформление** in the widget, then disable and remove the widget in Niti Settings. Removing the widget alone leaves the profile in place.
 

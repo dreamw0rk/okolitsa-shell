@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """User-facing controller for the signed Niti.widget. Never install on import."""
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
@@ -31,6 +32,8 @@ PARTS = {
 
 
 def plan(action, selected=()):
+    if action in ("stock", "legacy"):
+        return [str(HELPER), "grid", action]
     if action == "apply":
         if not RECORD.is_file() or not HELPER.is_file():
             raise RuntimeError(tr("Сначала установите оформление."))
@@ -117,7 +120,7 @@ class Panel(Adw.Application):
         if installed:
             text = tr("Выберите компоненты. Изменения вступят в силу после нажатия «Применить».")
         else:
-            text = (tr("Командное меню уже доступно. Оформление добавит стили, значки, избранное и сочетание Super + Alt + Пробел в ваш профиль. "))
+            text = tr("Оформление добавит стили, значки и сочетание Super + Alt + Пробел. Сетка и поиск останутся штатными. ")
             text += (tr("Будет обновлено пользовательское окно настроек.") if gallery_settings()
                      else tr("Штатное окно настроек сохранится."))
         detail = Gtk.Label(label=text, xalign=0, wrap=True)
@@ -136,15 +139,23 @@ class Panel(Adw.Application):
         self.box.append(self.notice)
         if installed:
             selected = set()
+            current = retained = False
             try:
+                record = json.loads(RECORD.read_text())
+                current = record.get("version", 0) >= 7
+                retained = "libniti-launcher-1.0.so.0" in record["files"]
                 selected = set(subprocess.check_output([HELPER, "status"], text=True, timeout=4).split())
-            except (OSError, subprocess.SubprocessError) as error:
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
                 self.notice.set_text(str(error))
                 self.notice.set_visible(True)
             group = Adw.PreferencesGroup()
             self.rows = {}
             for key, title in PARTS.items():
                 row = Adw.SwitchRow(title=tr(title), active=key in selected)
+                if key == "apps":
+                    row.set_subtitle(tr("Только оформление поиска и сетки.") if current else
+                                     tr("Обновите профиль, чтобы управлять сеткой отдельно."))
+                    row.set_sensitive(current)
                 self.rows[key] = row
                 group.add(row)
             top = Gtk.Box(spacing=10)
@@ -152,6 +163,8 @@ class Panel(Adw.Application):
             top.append(button(tr("Применить"), lambda *_: self.confirm("apply"), "suggested-action"))
             self.box.append(top)
             self.box.append(group)
+            if current and retained:
+                self.grid_controls()
             self.box.append(button(tr("Удалить оформление"), lambda *_: self.confirm("uninstall"),
                                    "destructive-action"))
         else:
@@ -164,6 +177,24 @@ class Panel(Adw.Application):
         self.box.append(help_text)
         self.scroll.get_vadjustment().set_value(0)
 
+    def grid_controls(self):
+        try:
+            mode = subprocess.check_output([HELPER, "grid", "status"], text=True, timeout=4).strip()
+        except (OSError, subprocess.SubprocessError) as error:
+            self.notice.set_text(str(error))
+            self.notice.set_visible(True)
+            return
+        title = {"stock": tr("Штатная сетка Niti"), "legacy": tr("Прежняя сетка Околицы")}
+        group = Adw.PreferencesGroup(title=tr("Совместимость с предыдущей версией"))
+        row = Adw.ActionRow(title=title.get(mode, tr("Настройки служб расходятся")))
+        target = "legacy" if mode == "stock" else "stock"
+        label = tr("Вернуть прежнюю") if target == "legacy" else tr("Перейти на штатную")
+        action = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+        action.connect("clicked", lambda *_: self.confirm(target))
+        row.add_suffix(action)
+        group.add(row)
+        self.box.append(group)
+
     def menu(self, *_):
         try:
             subprocess.Popen([sys.executable, "-I", "-B", ROOT / "menu.py"], cwd=ROOT)
@@ -175,10 +206,14 @@ class Panel(Adw.Application):
         if self.busy:
             return
         titles = {"install": tr("Установить оформление?"), "apply": tr("Применить выбор?"),
+                  "stock": tr("Перейти на штатную сетку Niti?"), "legacy": tr("Вернуть прежнюю сетку?"),
                   "upgrade": tr("Обновить установленное оформление?"), "uninstall": tr("Удалить оформление?")}
         verbs = {"install":tr("Установить"), "apply":tr("Применить"), "upgrade":tr("Обновить"), "uninstall":tr("Удалить")}
+        verbs.update(stock=tr("Перейти на штатную"), legacy=tr("Вернуть прежнюю"))
         note = {
-            "install": tr("Будут подключены 14 компонентов, включая виджет меню и библиотеки сетки. Файлы будут записаны в ваш профиль."),
+            "install": tr("Будут подключены 14 компонентов. Библиотеки Niti останутся штатными."),
+            "stock": tr("Избранное и папки сохранятся. Отдельная полоса избранного и Ctrl+D в сетке могут исчезнуть. Прежние библиотеки останутся в профиле для возврата."),
+            "legacy": tr("Панель и сетка снова загрузят сохранённые библиотеки Околицы. Они могут быть несовместимы с обновлённой Niti."),
             "apply": tr("Компоненты, для которых снят выбор, будут отключены."),
             "upgrade": tr("Будут обновлены файлы оформления в вашем профиле с сохранением выбора компонентов."),
             "uninstall": tr("Стили и отдельная кнопка меню будут удалены. Этот виджет управления останется в Niti."),
@@ -217,13 +252,17 @@ class Panel(Adw.Application):
                     (result.stderr or result.stdout).strip()[-650:] or tr("Не удалось применить изменения."))
             except (OSError, ValueError) as error:
                 message = str(error)
-            GLib.idle_add(self.finished, message)
+            pending = selected if action in ("stock", "legacy") else None
+            GLib.idle_add(self.finished, message, pending)
         threading.Thread(target=worker, daemon=True).start()
 
-    def finished(self, message):
+    def finished(self, message, pending=None):
         self.busy = False
         self.box.set_sensitive(True)
         self.refresh(message)
+        if pending is not None:
+            for key, row in self.rows.items():
+                row.set_active(key in pending)
         return GLib.SOURCE_REMOVE
 
 

@@ -26,8 +26,7 @@ def check_elf(data, name):
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
 files = {p: root / p for p in tracked if p}
 project = "okolitsa-shell-6.2.0"
-for name in ["libokolitsa-menu.so", "libniti-applications-1.0.so.0", "libniti-launcher-1.0.so.0",
-             "niri-settings", "themes/niri-settings"]:
+for name in ["libokolitsa-menu.so", "niri-settings", "themes/niri-settings"]:
     files[name] = artifacts / ("gallery-settings" if name == "themes/niri-settings" else name)
     check_elf(files[name].read_bytes(), name)
 for name in ["Gtk4LayerShell-1.0.typelib", "NitiVala-source.tar.gz", "NiriSettings-base.tar.gz"]:

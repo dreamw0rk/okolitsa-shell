@@ -180,6 +180,8 @@ def restart_panel():
 
 GRID_UNITS = ("niti.service", "niti-appgrid.service")
 GRID_ENV = b"[Service]\nEnvironment=LD_LIBRARY_PATH=%h/.local/share/okolitsa-shell/niti\n"
+GRID_FILES = tuple(HOME/".config/systemd/user"/(unit+".d")/"90-okolitsa-grid.conf" for unit in GRID_UNITS)
+GRID_LIBS = ("libniti-launcher-1.0.so.0", "libniti-applications-1.0.so.0")
 
 
 class ProfileChange:
@@ -282,11 +284,32 @@ def apply_commands(enabled,state,change):
     change.panel = was_on!=enabled or old_panel!=new_panel
 
 
+def grid_status(state):
+    active = sum(not path.is_symlink() and raw(path) == GRID_ENV for path in GRID_FILES)
+    if state.get("grid_hash") and active == len(GRID_FILES):
+        return "legacy"
+    if active or state.get("grid_hash"):
+        return "mixed"
+    return "stock"
+
+
+def legacy_hashes():
+    record = STATE / "install.json"
+    files = json.loads(raw(record) or b"{}").get("files", {})
+    hashes = []
+    for lib in GRID_LIBS:
+        path = ROOT/"niti"/lib
+        if (lib not in files or path.is_symlink() or not path.is_file()
+                or hashfile(path) != files[lib]):
+            raise ValueError(tr("Нет проверенной копии прежних библиотек сетки."))
+        hashes.append(files[lib])
+    return hashes
+
+
 def plan_grid(enabled):
-    # Resolve conflicts before installing a widget or modifying the user's profile.
+    """Only called for explicit grid changes or removal of an active legacy profile."""
     files = {}
-    for unit in GRID_UNITS:
-        path = HOME/".config/systemd/user"/(unit+".d")/"90-okolitsa-grid.conf"
+    for path in GRID_FILES:
         if not enabled and path.is_symlink():
             continue
         body = raw(path)
@@ -296,9 +319,7 @@ def plan_grid(enabled):
             continue  # Never remove someone else's drop-in on off/uninstall.
         if enabled or body is not None:
             files[path] = body
-    libs = ("libniti-launcher-1.0.so.0", "libniti-applications-1.0.so.0")
-    digest = [hashfile(ROOT/"niti"/f) for f in libs] if enabled else None
-    return files, digest
+    return files, legacy_hashes() if enabled else None
 
 
 def apply_grid(plan, state, change):
