@@ -93,7 +93,11 @@ def verify():
     win = app.get_active_window()
     assert win and win.get_visible()
     assert not panel.RECORD.exists() and not panel.HELPER.exists()
-    assert panel.plan("install")[-1] == "--styles-only"
+    if (current/"profile/stock_settings.py").is_file():
+        assert panel.plan("install")[-1] == "install"
+        assert not (current/"profile/niri-settings").exists()
+    else:
+        assert panel.plan("install")[-1] == "--styles-only"
     app.confirm("install")
     dialog = win.get_visible_dialog()
     assert dialog and dialog.get_close_response()=="cancel"

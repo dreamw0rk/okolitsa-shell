@@ -15,13 +15,12 @@ NAME = "okolitsa-shell"
 VERSION = "6.2.0"
 ARCH = {"aarch64": 183, "x86_64": 62}
 DATA = (
-    "manage.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",
+    "manage.py", "stock_settings.py", "okolitsa_i18n.py", "desktop_commands.py", "focus_timer.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",
     "desktop.py", "icons.py", "symbolic.json", "settings.css", "surface.css",
     "okolitsa-gtk.path", "okolitsa-gtk.service",
     "LICENSES/Gtk4LayerShell-LICENSE", "LICENSES/Niti-LICENSE",
-    "LICENSES/NiriSettings-LICENSE",
 )
-NATIVE = ("libokolitsa-menu.so", "niri-settings")
+NATIVE = ("libokolitsa-menu.so",)
 
 
 def digest(body):
@@ -68,7 +67,7 @@ def package(arch, folder, out):
             tarfile.open(fileobj=gz, mode="w|", format=tarfile.USTAR_FORMAT) as tar:
         for name, data in sorted(files.items()):
             info = tarfile.TarInfo(name)
-            info.mode = 0o755 if name in ("profile/okolitsa-shell", "profile/menu.py", "profile/niri-settings") else 0o644
+            info.mode = 0o755 if name in ("profile/okolitsa-shell", "profile/menu.py") else 0o644
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
     return dict(platform=platform, kind="tar.gz", path=path.name, size=path.stat().st_size,

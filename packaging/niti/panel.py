@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -12,13 +13,14 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
 
-ROOT = Path(__file__).resolve().parent / "profile"
-if not ROOT.is_dir():
+HERE = Path(__file__).resolve()
+CONTROLS_ONLY = HERE.name == "controls.py"
+ROOT = HERE.parent if CONTROLS_ONLY else HERE.parent / "profile"
+if not CONTROLS_ONLY and not ROOT.is_dir():
     ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import okolitsa_i18n as locale_ui
 from okolitsa_i18n import tr
-from desktop_commands import gallery_settings
 HOME = Path.home()
 RECORD = HOME / ".local/state/okolitsa-shell/install.json"
 HELPER = HOME / ".local/bin/okolitsa-shell"
@@ -40,10 +42,9 @@ def plan(action, selected=()):
         return [str(HELPER), "set", *(name for name in PARTS if name in selected)]
     if action not in ("install", "upgrade", "uninstall"):
         raise ValueError(action)
-    args = [sys.executable, "-B", str(ROOT / "manage.py"), action]
-    if action == "install" and gallery_settings() is None:
-        args.append("--styles-only")
-    return args
+    if CONTROLS_ONLY:
+        raise RuntimeError(tr("Сначала установите оформление."))
+    return [sys.executable, "-B", str(ROOT / "manage.py"), action]
 
 
 def button(text, callback, style=None):
@@ -54,15 +55,33 @@ def button(text, callback, style=None):
     return result
 
 
+def palette_css():
+    """Use the resolved session colors within this window only."""
+    try:
+        text = (HOME/".config/niti-vala/colors.scss").read_text()
+    except (OSError, UnicodeError):
+        return ""
+    colors = dict(re.findall(r"^\$(\w+):\s*(#[0-9a-fA-F]{6});", text, re.M))
+    pairs = {"window": ("surface","on_surface"), "headerbar": ("surface","on_surface"),
+             "card": ("surface_container","on_surface"), "accent": ("primary","on_primary"),
+             "dialog": ("surface_container","on_surface"), "popover": ("surface_container","on_surface")}
+    rules = []
+    for name, (bg, fg) in pairs.items():
+        if bg in colors and fg in colors:
+            rules.append(f"--{name}-bg-color: {colors[bg]}; --{name}-fg-color: {colors[fg]};")
+    return "window.okolitsa-prefs {" + "".join(rules) + "}"
+
+
 class Panel(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="org.okolitsa.ShellControl")
+        super().__init__(application_id="org.okolitsa.Profile" if CONTROLS_ONLY else "org.okolitsa.ShellControl")
         self.busy = False
 
     def do_activate(self):
         if not self.get_active_window():
             win = Adw.ApplicationWindow(application=self, title=tr("Околица"),
                                         default_width=492, default_height=572)
+            win.add_css_class("okolitsa-prefs")
             win.connect("close-request", lambda *_: self.busy)
             view = Adw.ToolbarView()
             view.add_top_bar(Adw.HeaderBar())
@@ -77,10 +96,13 @@ class Panel(Adw.Application):
             view.set_content(scroll)
             win.set_content(view)
             css = Gtk.CssProvider()
-            css.load_from_string("""
+            css.load_from_string(palette_css() + """
                 .okolitsa-control button, .okolitsa-control .boxed-list,
                 .okolitsa-control .boxed-list > row { border-radius: 6px; }
                 .okolitsa-control button { min-height: 32px; }
+                .okolitsa-control button, .okolitsa-control .title { font-weight: 500; }
+                .okolitsa-control switch { border-radius: 6px; }
+                .okolitsa-control switch slider { border-radius: 4px; }
                 .okolitsa-control .version { font: 12px monospace; opacity: .86; }
             """)
             Gtk.StyleContext.add_provider_for_display(win.get_display(), css, 700)
@@ -121,8 +143,7 @@ class Panel(Adw.Application):
             text = tr("Выберите компоненты. Изменения вступят в силу после нажатия «Применить».")
         else:
             text = tr("Оформление добавит стили, значки и сочетание Super + Alt + Пробел. Сетка и поиск останутся штатными. ")
-            text += (tr("Будет обновлено пользовательское окно настроек.") if gallery_settings()
-                     else tr("Штатное окно настроек сохранится."))
+            text += tr("Штатное окно настроек сохранится.")
         detail = Gtk.Label(label=text, xalign=0, wrap=True)
         detail.set_max_width_chars(48)
         self.box.append(detail)
@@ -156,25 +177,30 @@ class Panel(Adw.Application):
                     row.set_subtitle(tr("Только оформление поиска и сетки.") if current else
                                      tr("Обновите профиль, чтобы управлять сеткой отдельно."))
                     row.set_sensitive(current)
+                if key == "settings":
+                    row.set_subtitle(tr("Стиль штатного окна «Утро». Перезапустите «Настройки» после изменения."))
                 self.rows[key] = row
                 group.add(row)
             top = Gtk.Box(spacing=10)
-            top.append(button(tr("Обновить"), lambda *_: self.confirm("upgrade")))
+            if not CONTROLS_ONLY:
+                top.append(button(tr("Обновить"), lambda *_: self.confirm("upgrade")))
             top.append(button(tr("Применить"), lambda *_: self.confirm("apply"), "suggested-action"))
             self.box.append(top)
             self.box.append(group)
             if current and retained:
                 self.grid_controls()
-            self.box.append(button(tr("Удалить оформление"), lambda *_: self.confirm("uninstall"),
-                                   "destructive-action"))
-        else:
+            if not CONTROLS_ONLY:
+                self.box.append(button(tr("Удалить оформление"), lambda *_: self.confirm("uninstall"),
+                                       "destructive-action"))
+        elif not CONTROLS_ONLY:
             self.box.append(button(tr("Установить оформление"), lambda *_: self.confirm("install"),
                                    "suggested-action"))
         help_text = Gtk.Label(xalign=0, wrap=True, label=(
             tr("Перед удалением виджета из Niti удалите здесь оформление, если хотите вернуть исходный вид рабочего стола. Галерея Omarchy устанавливается отдельно.")))
         help_text.add_css_class("dim-label")
         help_text.set_max_width_chars(48)
-        self.box.append(help_text)
+        if not CONTROLS_ONLY:
+            self.box.append(help_text)
         self.scroll.get_vadjustment().set_value(0)
 
     def grid_controls(self):
@@ -218,6 +244,10 @@ class Panel(Adw.Application):
             "upgrade": tr("Будут обновлены файлы оформления в вашем профиле с сохранением выбора компонентов."),
             "uninstall": tr("Стили и отдельная кнопка меню будут удалены. Этот виджет управления останется в Niti."),
         }
+        if action in ("install", "upgrade", "uninstall"):
+            from stock_settings import owned_entries
+            if any(owned_entries()):
+                note[action] += tr(" Ярлыки прежних настроек Околицы будут сохранены в резервной копии. Закройте «Настройки» через Ctrl+Q и откройте снова.")
         dialog = Adw.AlertDialog(heading=titles[action], body=note[action] +
                                 tr(" Панель и сетка приложений могут перезапуститься."))
         dialog.add_response("cancel", tr("Отмена"))

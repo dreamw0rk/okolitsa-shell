@@ -139,11 +139,13 @@ def gtk_sync(change=None):
 
 
 def surface(parts):
-    if not {"gtk", "lock"}.intersection(parts):
+    if not {"gtk", "lock", "settings"}.intersection(parts):
         return None
     src = (ROOT / "surface.css").read_text()
     controls, lock = src.split("/* LOCK */")
     css = (controls if "gtk" in parts else "") + (lock if "lock" in parts else "")
+    if "settings" in parts:
+        css += "\n" + (ROOT / "settings.css").read_text()
     parse_css(css)
     return css.encode()
 

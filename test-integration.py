@@ -57,6 +57,18 @@ class Integration(unittest.TestCase):
         entry.get_selection_bounds.return_value = (0, 4)
         self.assertFalse(menu.can_enter(entry, masks(0)))
 
+    def test_settings_without_flatpak_launcher(self):
+        self.desktop.side_effect = TypeError("constructor returned NULL")
+        with patch.object(menu, "CONTROLS", self.root/"controls.py"):
+            menu.CONTROLS.touch()
+            pages = menu.build_lists()
+            self.assertNotIn("takt", pages)
+            profile = next(r for r in pages["style"] if r.kind == "profile")
+            menu.dispatch(profile)
+            self.emit.assert_called_once_with(menu.sys.executable, "-I", "-B", menu.CONTROLS)
+            self.assertTrue(any(r.kind == "settings" and r.value == "extensions"
+                                for r in pages["settings"]))
+
     def test_optional_pocket_action(self):
         info = Mock()
         self.desktop.return_value = info

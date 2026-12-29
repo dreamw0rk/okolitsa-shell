@@ -20,23 +20,30 @@ FLATPAK_ID = "io.github.dreamw0rk.Takt"
 LAUNCHERS = {"org.okolitsa.Takt.desktop", FLATPAK_ID + ".desktop"}
 
 
+def takt_entry(native):
+    # Some PyGObject versions raise TypeError for a NULL desktop constructor.
+    try:
+        if native:
+            desktop = Path.home()/".local/share/applications/org.okolitsa.Takt.desktop"
+            return GioUnix.DesktopAppInfo.new_from_filename(str(desktop)) if desktop.is_file() else None
+        return GioUnix.DesktopAppInfo.new(FLATPAK_ID + ".desktop")
+    except TypeError:
+        return None
+
+
 def takt_command():
     """Prefer a working native launcher. Do not grant Flatpak any host permissions."""
     if NATIVE.is_file() and os.access(NATIVE, os.X_OK):
         return (str(NATIVE),)
     runner = shutil.which("flatpak")
-    if runner and GioUnix.DesktopAppInfo.new(FLATPAK_ID + ".desktop"):
+    if runner and takt_entry(False):
         return (runner, "run", FLATPAK_ID)
     return ()
 
 
 def supports_pocket(native):
     # Discover Takt's optional action without starting the launcher or patching Niti.
-    if native:
-        desktop = Path.home()/".local/share/applications/org.okolitsa.Takt.desktop"
-        info = GioUnix.DesktopAppInfo.new_from_filename(str(desktop)) if desktop.is_file() else None
-    else:
-        info = GioUnix.DesktopAppInfo.new(FLATPAK_ID + ".desktop")
+    info = takt_entry(native)
     return bool(info and "Pocket" in info.list_actions())
 
 

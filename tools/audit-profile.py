@@ -178,42 +178,51 @@ def probe_stock():
             menu = runpy.run_path(str(ROOT / "menu.py"))
             panel = runpy.run_path(str(ROOT / "packaging/niti/panel.py"))
             home = Path(tmp)
-            binary = settings["binary"]
+            import stock_settings as stock
+            binary = stock.PROGRAM
             if not binary.is_relative_to(home) or menu["HOME"] != home or panel["HOME"] != home:
                 raise RuntimeError("Expected an isolated profile")
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b"stub")
             binary.chmod(0o700)
-            source = home / "source"
-            source.mkdir()
-            launchers = []
-            for _, dest, name in settings["launchers"]:
-                if not dest.is_relative_to(home):
-                    raise RuntimeError("Unexpected launcher path")
-                (source / name).write_text("Exec=niri-settings\n")
-                dest.mkdir(parents=True, exist_ok=True)
-                (dest / name).write_text(settings["mark"] + f'[Desktop Entry]\nExec="{binary}"\n')
-                launchers.append((source, dest, name))
-            launch = Mock()
+            for dest in stock.ENTRIES:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(stock.MARK + f'[Desktop Entry]\nExec="{binary}"\n'.encode())
+            launch, command = Mock(), Mock()
             windows = [{"app_id": "org.plafon.NitiSettings", "id": 1}]
             with patch.dict(menu["settings_route"].__globals__, launch=launch,
-                            live_windows=lambda: windows, command=Mock()), \
-                 patch.dict(settings["main"].__globals__, launchers=launchers):
+                            live_windows=lambda: windows, command=command):
                 menu["settings_route"](None)
-                launch.assert_called_once_with(binary)
-                if "--styles-only" in panel["plan"]("install"):
-                    raise AssertionError("Active gallery was not detected")
-                settings["main"]()
-                for _, _, name in launchers:
-                    (source / name).unlink()
-                settings["main"]()
+                launch.assert_called_once_with("niri-settings")
                 launch.reset_mock()
-                menu["settings_route"](None)
+                menu["settings_route"]("appearance")
+                command.assert_any_call("nitisetctl", "ui", "open", "tuner-niri-appearance", timeout=20)
+                launch.assert_called_once_with("niri-settings")
+            original = {p:p.read_bytes() for p in (*stock.ENTRIES, binary)}
+            try:
+                with stock.use_stock(stock.hashlib.sha256(b"stub").hexdigest()):
+                    if any(p.exists() for p in original):
+                        raise AssertionError("Previous overrides still active")
+                    raise ValueError("cancel upgrade")
+            except ValueError as e:
+                if str(e) != "cancel upgrade":
+                    raise
+            if any(p.read_bytes() != body for p,body in original.items()):
+                raise AssertionError("Lost settings on rollback")
+            settings["main"]()
+            settings["main"]()
+            if any(p.exists() for p in stock.ENTRIES):
+                raise AssertionError("Legacy launcher survived")
+            entry, autostart = stock.ENTRIES
+            entry.write_bytes(stock.MARK + b"Exec=custom\n")
+            autostart.symlink_to(binary)
+            with stock.use_stock("different"):
+                pass
             after = {
-                "launchers": all(not (dest / name).exists() for _, dest, name in launchers),
+                "manual edit": entry.read_bytes() == stock.MARK + b"Exec=custom\n",
+                "symlink": autostart.is_symlink(),
                 "retained binary": binary.read_bytes() == b"stub",
-                "menu route": launch.call_args.args == ("niri-settings",),
-                "install plan": "--styles-only" in panel["plan"]("install"),
+                "install plan": panel["plan"]("install")[-1] == "install",
             }
             return [name for name, ok in after.items() if not ok]
 

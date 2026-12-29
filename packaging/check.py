@@ -47,6 +47,7 @@ def source_checks():
                     continue
                 dest = (path.parent / unquote(link.path)).resolve()
                 require(dest.is_relative_to(ROOT) and dest.exists(), f"{path.name}: {dest}")
+    require("niri-settings" not in PKG["NATIVE"], "Bundled Settings executable")
     for name in PKG["DATA"]:
         require((ROOT / name).is_file(), f"Missing package input: {name}")
     require(not any(n.startswith("libniti-") for n in PKG["NATIVE"]), "Bundled Niti override")
@@ -103,6 +104,10 @@ def verify(directory):
             overrides = {n for n in names if Path(n).name.startswith("libniti-")}
             if doc["version"] == "6.2.0" and overrides:
                 binaries.extend(["profile/libniti-launcher-1.0.so.0", "profile/libniti-applications-1.0.so.0"])
+            if "profile/niri-settings" in names:
+                require(doc["version"] == "6.2.0" and "profile/stock_settings.py" not in names,
+                        "Unexpected Settings executable")
+                binaries.append("profile/niri-settings")
             require(overrides.issubset(binaries), "Bundled Niti override")
             for name in binaries:
                 binary = tar.extractfile(name).read()

@@ -24,12 +24,13 @@ def check_elf(data, name):
 
 
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
-files = {p: root / p for p in tracked if p}
+retired = {"local-style.patch", "themes/niri-settings.patch", "themes/build-settings.sh",
+           "check-switches.sh", "check-switches.vala"}
+files = {p: root / p for p in tracked if p and p not in retired}
 project = "okolitsa-shell-6.2.0"
-for name in ["libokolitsa-menu.so", "niri-settings", "themes/niri-settings"]:
-    files[name] = artifacts / ("gallery-settings" if name == "themes/niri-settings" else name)
-    check_elf(files[name].read_bytes(), name)
-for name in ["Gtk4LayerShell-1.0.typelib", "NitiVala-source.tar.gz", "NiriSettings-base.tar.gz"]:
+files["libokolitsa-menu.so"] = artifacts / "libokolitsa-menu.so"
+check_elf(files["libokolitsa-menu.so"].read_bytes(), "libokolitsa-menu.so")
+for name in ["Gtk4LayerShell-1.0.typelib", "NitiVala-source.tar.gz"]:
     files[name] = artifacts / name
 
 folder = f"{project}-linux-{arch}"

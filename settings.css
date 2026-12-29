@@ -1,17 +1,17 @@
-/* Appended after MorningStyle resolves the current Yantar palette. */
-@define-color ok_edge alpha(@window_fg_color, .17);
-@define-color ok_rule alpha(@window_fg_color, .095);
-@define-color ok_dim mix(@window_bg_color, @window_fg_color, .91);
-@define-color ok_ink mix(@window_fg_color, @accent_color, .39);
-@define-color ok_hover alpha(@window_fg_color, .055);
-@define-color ok_mark alpha(@accent_color, .125);
-@define-color ok_base mix(@window_bg_color, @sidebar_bg_color, .72);
+/* User GTK 4 styling, scoped to the stock NiriSettings Morning window. */
+@define-color okolitsa_edge alpha(@window_fg_color, .17);
+@define-color okolitsa_rule alpha(@window_fg_color, .095);
+@define-color okolitsa_dim mix(@window_bg_color, @window_fg_color, .91);
+@define-color okolitsa_ink mix(@window_fg_color, @accent_color, .39);
+@define-color okolitsa_hover alpha(@window_fg_color, .055);
+@define-color okolitsa_mark alpha(@accent_color, .125);
+@define-color okolitsa_base mix(@window_bg_color, @sidebar_bg_color, .72);
 
 window.morning .sidebar-pane, window.morning .sidebar-pane headerbar,
 window.morning .sidebar-pane .background, window.morning .navigation-sidebar {
   background: @sidebar_bg_color;
 }
-window.morning .sidebar-pane { box-shadow: inset -1px 0 @ok_edge; }
+window.morning .sidebar-pane { box-shadow: inset -1px 0 @okolitsa_edge; }
 window.morning .navigation-sidebar { padding: 4px 0; }
 window.morning .navigation-sidebar row {
   border-radius: 6px;
@@ -20,38 +20,34 @@ window.morning .navigation-sidebar row {
   margin: 1px 8px;
   min-height: 31px;
   background: transparent;
-  color: @ok_dim;
+  color: @okolitsa_dim;
   font-size: .96em;
   font-weight: 400;
   transition: background-color 110ms ease-out;
 }
 window.morning .navigation-sidebar row image { -gtk-icon-size: 17px; }
 window.morning.compact .navigation-sidebar row { margin: 1px 6px; }
-window.morning .navigation-sidebar row:hover:not(:selected) { background: @ok_hover; color: @window_fg_color; }
+window.morning .navigation-sidebar row:hover:not(:selected) { background: @okolitsa_hover; color: @window_fg_color; }
 window.morning .navigation-sidebar row:selected {
   box-shadow: none;
-  background: @ok_mark;
+  background: @okolitsa_mark;
   color: @window_fg_color;
   font-weight: 500;
 }
-window.morning .navigation-sidebar row:selected image { color: @ok_ink; }
+window.morning .navigation-sidebar row:selected image { color: @okolitsa_ink; }
 window.morning .navigation-sidebar row:selected label { font-weight: 550; }
-window.morning .ok-page-heading, window.morning .ok-appearance-heading {
-  padding-left: 0;
-}
 window.morning .m-page-title {
   font-weight: 550;
   font-size: 1.56em;
   letter-spacing: -.025em;
   color: @window_fg_color;
 }
-window.morning .ok-page-heading .m-sb { font-size: .93em; color: @ok_dim; opacity: 1; }
-window.morning preferencesgroup label.heading, window.morning .tone-heading,
+window.morning preferencesgroup label.heading,
 window.morning .m-cap, window.morning .luch-section, window.morning .sh-section {
   font-family: "FiraCode Nerd Font Mono", "Fira Code", monospace;
   font-size: .91em;
   font-weight: 500;
-  color: @ok_ink;
+  color: @okolitsa_ink;
   letter-spacing: .02em;
   text-transform: uppercase;
   opacity: 1;
@@ -67,14 +63,14 @@ window.morning list.boxed-list, window.morning .boxed-list,
 window.morning .m-list, window.morning .card, window.morning .m-stat,
 window.morning .luch-card, window.morning .m-hero, window.morning .m-hero-card,
 window.morning .m-user-detail .m-hero-card, window.morning .dk-map {
-  background: @ok_base;
+  background: @okolitsa_base;
   color: @window_fg_color;
-  border: 1px solid @ok_edge;
+  border: 1px solid @okolitsa_edge;
   border-radius: 6px;
   box-shadow: none;
 }
 window.morning .m-hero-card .m-cap, window.morning .m-hero-sub {
-  color: @ok_dim;
+  color: @okolitsa_dim;
   opacity: 1;
 }
 window.morning .boxed-list, window.morning list.boxed-list { padding: 0; }
@@ -85,15 +81,15 @@ window.morning list.boxed-list > row {
 }
 window.morning list.boxed-list > row:first-child { border-top-left-radius: 5px; border-top-right-radius: 5px; }
 window.morning list.boxed-list > row:last-child { border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; }
-window.morning list.boxed-list > row:not(:last-child) { border-bottom: 1px solid @ok_rule; }
-window.morning list.boxed-list > row.activatable:hover, window.morning .m-app-row:hover { background: @ok_hover; }
+window.morning list.boxed-list > row:not(:last-child) { border-bottom: 1px solid @okolitsa_rule; }
+window.morning list.boxed-list > row.activatable:hover, window.morning .m-app-row:hover { background: @okolitsa_hover; }
 window.morning list.boxed-list > row:selected, window.morning .m-app-row.m-sel {
-  background: @ok_mark;
+  background: @okolitsa_mark;
   box-shadow: none;
 }
 window.morning list.boxed-list > row .title, window.morning .m-tt { font-size: 1em; font-weight: 500; }
 window.morning list.boxed-list > row .subtitle, window.morning .m-sb {
-  color: @ok_dim;
+  color: @okolitsa_dim;
   opacity: 1;
   font-size: .92em;
   font-weight: 400;
@@ -101,7 +97,7 @@ window.morning list.boxed-list > row .subtitle, window.morning .m-sb {
 window.morning .m-tile:not(.ok):not(.warn):not(.err), window.morning .m-hero-tile,
 window.morning .luch-tile:not(.luch-tile-on) {
   background: transparent;
-  color: @ok_ink;
+  color: @okolitsa_ink;
   min-width: 29px;
   min-height: 30px;
   border: 0;
@@ -121,40 +117,52 @@ window.morning .m-pill, window.morning .luch-pill {
   font-size: .85em;
 }
 window.morning toggle-group, window.morning .dk-tabs { background: transparent; border-spacing: 3px; }
-window.morning toggle-group > toggle:nth-child(n), window.morning .tone-options button,
+window.morning toggle-group > toggle:nth-child(n),
 window.morning .m-segbox > button, window.morning button.dk-tab {
   padding: 7px 13px;
   min-height: 20px;
   border-radius: 6px;
   font-size: .96em;
   font-weight: 500;
-  color: @ok_dim;
+  color: @okolitsa_dim;
 }
 window.morning toggle-group > toggle:checked, window.morning button.dk-tab.on,
-window.morning .m-segbox > button:checked, window.morning .tone-options button:checked,
-window.morning .tone-source .tone-options button:checked {
-  background: @ok_mark;
+window.morning .m-segbox > button:checked {
+  background: @okolitsa_mark;
   color: @window_fg_color;
   box-shadow: inset 0 0 0 1px alpha(@accent_color, .32);
 }
-window.morning .tone-grid button.tone-theme { padding: 9px 10px; }
-window.morning .tone-grid button.tone-theme:checked {
-  background: @ok_mark;
-  box-shadow: inset 0 0 0 1px alpha(@accent_color, .54);
+/* Stock Yantar uses flow boxes for both the source selector and themes. */
+window.morning flowboxchild > button.toggle {
+  border-radius: 6px;
+  border: 1px solid @okolitsa_edge;
+  padding: 5px 9px;
+  font-weight: 500;
+  background: @okolitsa_base;
+  box-shadow: none;
 }
-window.morning .tone-grid .tone-cover { border-radius: 5px; }
-window.morning .tone-grid button.tone-theme:checked label { color: @window_fg_color; font-weight: 550; }
+window.morning flowboxchild > button.toggle:hover { background: @okolitsa_hover; }
+window.morning flowboxchild > button.toggle:checked {
+  background: @okolitsa_mark;
+  border-color: @accent_color;
+  color: @window_fg_color;
+}
+window.morning flowboxchild > button.toggle .card {
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
 window.morning button.suggested-action, window.morning button.m-apply {
   border-radius: 6px;
-  background: @ok_ink;
+  background: @okolitsa_ink;
   color: @window_bg_color;
   border: 0;
   box-shadow: none;
 }
-window.morning button.suggested-action:hover { background: mix(@ok_ink, @window_fg_color, .24); }
+window.morning button.suggested-action:hover { background: mix(@okolitsa_ink, @window_fg_color, .24); }
 window.morning .m-btn:not(.suggested-action):not(.destructive-action),
 window.morning .m-restore, window.morning entry, window.morning spinbutton {
-  border: 1px solid @ok_edge;
+  border: 1px solid @okolitsa_edge;
   border-radius: 6px;
   box-shadow: none;
   font-weight: 400;
@@ -169,7 +177,7 @@ window.morning switch {
   min-height: 18px;
   min-width: 36px;
   background: alpha(@window_fg_color, .14);
-  border: 1px solid @ok_edge;
+  border: 1px solid @okolitsa_edge;
   box-shadow: none;
 }
 window.morning switch slider {
@@ -188,25 +196,22 @@ window.morning progressbar trough, window.morning progressbar progress {
 }
 window.morning scale highlight, window.morning progressbar progress { background: @accent_color; }
 window.morning popover > contents, window.morning dialog sheet {
-  border: 1px solid @ok_edge;
+  border: 1px solid @okolitsa_edge;
   border-radius: 6px;
-  background: @ok_base;
+  background: @okolitsa_base;
   color: @window_fg_color;
   box-shadow: 0 4px 10px alpha(black,.12);
 }
 window.morning popover modelbutton, window.morning popover row { border-radius: 5px; min-height: 30px; }
-window.morning popover modelbutton:hover, window.morning popover row:hover { background: @ok_mark; }
-window.morning .okolitsa-controls list row { min-height: 48px; }
-window.morning .okolitsa-controls list row row { background: @ok_base; }
-window.morning .okolitsa-controls list row row:hover { background: mix(@ok_base, @window_fg_color, .05); }
+window.morning popover modelbutton:hover, window.morning popover row:hover { background: @okolitsa_mark; }
 window.morning .luch-hero {
-  background: @ok_base; color: @window_fg_color;
-  border-radius: 6px; border: 1px solid @ok_edge;
+  background: @okolitsa_base; color: @window_fg_color;
+  border-radius: 6px; border: 1px solid @okolitsa_edge;
   box-shadow: none;
 }
 window.morning .luch-hero .luch-hero-title { font-weight: 550; color: @window_fg_color; }
-window.morning .luch-hero .luch-tile { border-radius: 6px; background: @ok_mark; color: @ok_ink; }
-window.morning .luch-hero .luch-sub { color: @ok_dim; }
+window.morning .luch-hero .luch-tile { border-radius: 6px; background: @okolitsa_mark; color: @okolitsa_ink; }
+window.morning .luch-hero .luch-sub { color: @okolitsa_dim; }
 window.morning .luch-hero .luch-pill { border-radius: 5px; }
 window.morning .m-host { font-family: Inter, sans-serif; font-size: 1.52em; font-weight: 550; }
 window.morning .m-hero-card .m-host { font-family: "FiraCode Nerd Font Mono", monospace; font-weight: 500; }
@@ -216,10 +221,8 @@ window.morning .m-hero-card .m-host { font-family: "FiraCode Nerd Font Mono", mo
 window.morning .navigation-sidebar row:focus-visible,
 window.morning button:focus-visible, window.morning switch:focus-visible,
 window.morning toggle-group > toggle:focus-visible,
-window.morning .tone-grid button:focus-visible,
-window.morning .tone-options button:focus-visible,
 window.morning list.boxed-list > row:focus-visible {
-  outline: 2px solid @ok_ink;
+  outline: 2px solid @okolitsa_ink;
   outline-offset: -2px;
 }
 window.morning button.suggested-action:focus-visible {

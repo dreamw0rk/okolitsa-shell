@@ -24,41 +24,21 @@ upstream() {
 }
 upstream NitiVala "${NITI_SOURCE:-https://altlinux.space/plafonlinux/NitiVala.git}" \
     7d88b11838948a76037fc4aabbcf9ad3a26b1150 NitiVala-source.tar.gz
-upstream NiriSettings "${SETTINGS_SOURCE:-https://altlinux.space/atomicniri/NiriSettings.git}" \
-    b3917638022d691cd888fff4967146367286573f NiriSettings-base.tar.gz
 c=$(docker run -d --platform linux/"$platform" "$base" sleep infinity)
 docker exec "$c" mkdir /project /artifacts
 git archive HEAD | docker exec -i -w /project "$c" tar xf -
 docker cp "$work/NitiVala-source.tar.gz" "$c":/project/
-docker cp "$work/NiriSettings-base.tar.gz" "$c":/project/
 docker exec -i -w /project "$c" bash -se <<'BUILD'
 set -o pipefail
 sed -i '/^rpm /s|http://ftp.altlinux.org/pub/distributions/ALTLinux Sisyphus/|https://rsync.altlinux.org/pub/distributions/archive/sisyphus/date/2026/12/26 |' /etc/apt/sources.list.d/alt.list
 grep -q "^rpm .*2026/12/26 $(uname -m) classic" /etc/apt/sources.list.d/alt.list
 apt-get update
-mkdir /api /settings /gallery
+mkdir /api
 tar xzf NitiVala-source.tar.gz --strip-components=2 -C /api NitiVala/api/niti-widget.vala
 echo "88933c135e226eb550d7a740beb98b3722d53ac75798d4aa8d0da519db832844  /api/niti-widget.vala" | sha256sum -c -
-tar xzf NiriSettings-base.tar.gz --strip-components=1 -C /settings
-awk '/^BuildRequires:/ {print $2}' /settings/build-aux/altlinux/*.spec.in |
-    grep -Ev '^(rust|rpm-|python3-module-pytest)' |
-    xargs apt-get install -y pkg-config gtk4-update-icon-cache appstream libpeas2-devel \
-        libgtk4-layer-shell-devel libgtk4-layer-shell-gir libsqlite3-devel git-core fontconfig-devel \
-        rust rust-cargo gobject-introspection-devel libgtk4-gir-devel libadwaita-gir-devel \
-        libjson-glib-gir-devel libpeas2-gir-devel libgtk4-layer-shell-devel-vala libgtk4-layer-shell-gir-devel
+apt-get install -y pkg-config gcc binutils vala libgtk4-devel libpeas2-devel libgtk4-layer-shell-gir
 bash build-widget.sh
 cp libokolitsa-menu.so /usr/lib64/girepository-1.0/Gtk4LayerShell-1.0.typelib /artifacts/
-cd /settings
-git apply /project/themes/niri-settings.patch
-cp -a . /gallery/
-git apply /project/local-style.patch
-for dir in /settings /gallery; do
-    cd "$dir"
-    meson setup out --prefix=/usr --libdir=/usr/lib64 --libexecdir=/usr/lib --sysconfdir=/etc --buildtype=release
-    ninja -j4 -C out src/niri-settings
-done
-strip -o /artifacts/niri-settings /settings/out/src/niri-settings
-strip -o /artifacts/gallery-settings /gallery/out/src/niri-settings
 BUILD
 docker cp "$c":/artifacts/. "$work/"
 python3 packaging/bundle.py "$arch" "$work"

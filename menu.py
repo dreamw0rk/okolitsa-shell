@@ -26,9 +26,10 @@ import okolitsa_i18n as locale_ui
 from okolitsa_i18n import tr
 
 from desktop_commands import (CATALOG, THEME, THEME_KEY, SETTINGS, Row, read_json,
-                              gallery_settings, page_id, shared_rows, focus_row)
+                              page_id, shared_rows, focus_row)
 import focus_timer
 
+CONTROLS = HOME/".local/share/okolitsa-shell/controls.py"
 STYLE = HOME/".config/niti-vala/styles/main.scss"
 LABELS = {"home":"Околица", "apps":"Приложения", "windows":"Окна", "style":"Оформление",
           "themes":"Темы", "shots":"Снимки экрана", "settings":"Настройки", "tools":"Инструменты",
@@ -46,8 +47,8 @@ def mix(fg, bg, fraction):
     return "#" + "".join(f"{round(a*fraction+b*(1-fraction)):02x}" for a,b in zip(bytes.fromhex(fg[1:]),bytes.fromhex(bg[1:])))
 
 
-def command(*args):
-    return subprocess.check_output(args,timeout=3,text=True,stderr=subprocess.DEVNULL).strip()
+def command(*args, timeout=3):
+    return subprocess.check_output(args,timeout=timeout,text=True,stderr=subprocess.DEVNULL).strip()
 
 
 def launch(*argv):
@@ -56,9 +57,11 @@ def launch(*argv):
 
 
 def settings_route(key):
-    launch(gallery_settings() or "niri-settings")
+    # The native app can be running with a hidden window after --background.
+    # Its ui-open-page action selects a page but activate() presents the window.
+    launch("niri-settings")
     if key:
-        command("nitisetctl","ui","open",page_id(key))
+        command("nitisetctl", "ui", "open", page_id(key), timeout=20)
     # GTK reuses an existing window. Presenting it via DBus may leave it on a
     # different workspace when the caller is a layer surface.
     for attempt in range(25):
@@ -134,6 +137,9 @@ def build_lists():
         pages["windows"].append(Row(w["title"] or w["app_id"] or tr("Окно"),"windows","focus",int(w["id"]),w["app_id"] or ""))
     for key, rows in shared_rows().items():
         pages[key].extend(rows)
+    if CONTROLS.is_file():
+        pages["style"].append(Row(tr("Настроить Околицу"), "sliders", "profile", None,
+                                  keywords="панель иконки околица okolitsa plugin"))
     if pages["themes"]:
         pages["style"].insert(0, area("themes","palette","цвета colors темы themes"))
     pages["settings"].insert(0, area("language", "settings", "language locale язык интерфейса"))
@@ -224,6 +230,8 @@ def matches(pages, section, query):
 
 
 def dispatch(row):
+    if row.kind == "profile":
+        return launch(sys.executable, "-I", "-B", CONTROLS)
     if row.kind in ("takt", "tool"):
         target = applications.takt_command()
         if not target:

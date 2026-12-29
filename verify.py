@@ -43,12 +43,10 @@ with tempfile.TemporaryDirectory() as temp:
     pins.write_bytes(favorites)
     settings = user/".local/share/okolitsa-themes/bin/niri-settings"
     settings.parent.mkdir(parents=True)
-    backup = home/".local/state/okolitsa-shell/settings-before"
-    shutil.copy2(backup if backup.exists() else home/".local/share/okolitsa-themes/bin/niri-settings", settings)
     entry = user/".local/share/applications/org.plafon.NitiSettings.desktop"
-    entry.parent.mkdir(parents=True)
-    entry.write_text(f'# Managed by okolitsa-themes\n[Desktop Entry]\nExec="{settings}"\n')
-    binary = hash_file(settings)
+    autostart = user/".config/autostart/org.plafon.NitiSettings.autostart.desktop"
+    controls = user/".local/share/okolitsa-shell/controls.py"
+    backups = user/".local/state/okolitsa-shell/legacy-settings"
     env = dict(os.environ, HOME=str(user), XDG_CONFIG_HOME=str(user/".config"),
                XDG_DATA_HOME=str(user/".local/share"), XDG_STATE_HOME=str(user/".local/state"))
     helper = user/".local/bin/okolitsa-shell"
@@ -81,7 +79,8 @@ with tempfile.TemporaryDirectory() as temp:
         icon=user/f".local/share/icons/Okolitsa-{mode}/scalable/apps/org.okolitsa.Takt.svg"
         svg=icon.read_text()
         assert ink in svg and tile in svg
-    assert hash_file(settings) == hash_file(here/"niri-settings")
+    assert not any(p.exists() for p in (settings,entry,autostart,backups))
+    assert controls.is_file()
     print("OK install")
     run(helper, "set", "panel", "apps")
     meta = user/".local/state/okolitsa-shell/install.json"
@@ -109,8 +108,11 @@ with tempfile.TemporaryDirectory() as temp:
         assert run(helper, "status") == expect
         assert not grid.exists() and not any(f.exists() for f in dropins)
         assert gtk.read_text().endswith(baseline)
-        assert gtk.read_text().startswith("@import") == bool(mask[10] or mask[11])
-        assert (gtk.parent/"okolitsa-shell.css").exists() == bool(mask[10] or mask[11])
+        assert gtk.read_text().startswith("@import") == any(mask[9:])
+        assert (gtk.parent/"okolitsa-shell.css").exists() == any(mask[9:])
+        if any(mask[9:]):
+            css = (gtk.parent/"okolitsa-shell.css").read_text()
+            assert ("window.morning .navigation-sidebar" in css) == bool(mask[9])
         print("OK", expect)
     run(helper, "off")
     assert hash_file(main) == previous and not grid.exists()
@@ -149,18 +151,24 @@ with tempfile.TemporaryDirectory() as temp:
     print("OK reject invalid CSS before deployment")
     run(helper, "on")
     run(sys.executable, here/"manage.py", "uninstall")
-    assert hash_file(settings) == binary and hash_file(main) == previous
+    assert not settings.exists() and not controls.exists() and hash_file(main) == previous
     assert gtk.read_text() == baseline
     assert json.loads(grid.read_text()) == custom and not helper.exists()
     print("OK uninstall, previous settings and style restored byte for byte")
     # Keep an executable gallery binary, just as install-settings.py --stock does.
-    entry.unlink()
+    settings.write_bytes(b"untracked gallery")
+    settings.chmod(0o700)
+    binary = hash_file(settings)
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text("[Desktop Entry]\nExec=custom-settings\n")
+    foreign = entry.read_bytes()
     run(sys.executable, here/"manage.py", "install")
     assert "niri-settings" not in json.loads(meta.read_text())["files"]
     assert hash_file(settings) == binary
     run(sys.executable, here/"manage.py", "upgrade")
     run(sys.executable, here/"manage.py", "uninstall")
-    assert hash_file(settings) == binary and not entry.exists()
+    assert hash_file(settings) == binary and entry.read_bytes() == foreign
+    entry.unlink()
     assert hash_file(main) == previous and (cfg/"panel.json").read_bytes() == initial_panel
     assert dropins[0].read_bytes() == custom_drop and not dropins[1].exists()
     assert not libraries.exists() and pins.read_bytes() == favorites
@@ -171,13 +179,26 @@ with tempfile.TemporaryDirectory() as temp:
         previous_installer = Path(sys.argv[2]).resolve()/"manage.py"
         dropins[0].unlink()
         grid.write_bytes(user_grid)
-        run(sys.executable, previous_installer, "install", "--styles-only")
+        # Full older build, both overrides and a gallery payload separate from the profile.
+        shutil.copy2(previous_installer.parent/"themes/niri-settings", settings)
+        autostart.parent.mkdir(parents=True, exist_ok=True)
+        for path, suffix in ((entry, ""), (autostart, " --background")):
+            path.write_text(f'# Managed by okolitsa-themes\n[Desktop Entry]\nExec="{settings}"{suffix}\n')
+        catalog = settings.parent.parent/"catalog.json"
+        catalog.write_bytes(b'{"00-okolitsa":{},"omarchy-test":{}}')
+        run(sys.executable, previous_installer, "install")
+        old_files = {p.name:p.read_bytes() for p in (entry, autostart, settings)}
         run(helper, "set", "panel", "apps")
         old_services = [f.read_bytes() for f in dropins]
         old_libs = {p:hash_file(p) for p in libraries.iterdir()}
         assert len(old_libs) == 2 and all(b"LD_LIBRARY_PATH=" in d for d in old_services)
         assert json.loads(grid.read_bytes())["show_labels"] is True
         run(sys.executable, here/"manage.py", "upgrade")
+        assert not any(p.exists() for p in (entry,autostart,settings))
+        assert "niri-settings" not in json.loads(meta.read_text())["files"]
+        assert controls.is_file() and catalog.read_bytes() == b'{"00-okolitsa":{},"omarchy-test":{}}'
+        assert {p.name:p.read_bytes() for p in backups.glob("*/*")} == old_files
+        print("OK previous Settings executable, launcher and autostart archived, catalog intact")
         assert run(helper, "status") == "panel apps"
         assert run(helper, "grid", "status") == "legacy"
         run(helper, "set", "panel")
