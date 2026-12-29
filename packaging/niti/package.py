@@ -12,7 +12,7 @@ import tarfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 NAME = "okolitsa-shell"
-VERSION = "6.1.0"
+VERSION = "6.2.0"
 ARCH = {"aarch64": 183, "x86_64": 62}
 DATA = (
     "manage.py", "okolitsa_i18n.py", "okolitsa-shell", "okolitsa-shell.scss", "applications.py", "menu.py",

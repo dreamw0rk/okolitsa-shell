@@ -1,6 +1,6 @@
-# Ручная установка · 6.0.1
+# Ручная установка · 6.2.0
 
-Здесь описан вариант без виджета управления. Для установки через каталог Niti используйте [инструкцию для 6.1.0](../packaging/niti/README.md). Если оформление уже установлено, выберите обновление. Повторная установка и новый снимок настроек не нужны.
+Здесь описан вариант без виджета управления. Для установки через каталог Niti используйте [инструкцию для 6.2.0](../packaging/niti/README.md). Если оформление уже установлено, выберите обновление. Повторная установка и новый снимок настроек не нужны.
 
 ## Совместимость
 
@@ -10,12 +10,12 @@
 
 ## Установка из архива
 
-[Intel и AMD · x86_64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-x86_64.tar.gz) · [ARM64 · aarch64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/okolitsa-shell-6.0.1-linux-aarch64.tar.gz) · [SHA256SUMS](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.0.1/SHA256SUMS)
+[Intel и AMD · x86_64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.2.0/okolitsa-shell-6.2.0-linux-x86_64.tar.gz) · [ARM64 · aarch64](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.2.0/okolitsa-shell-6.2.0-linux-aarch64.tar.gz) · [SHA256SUMS](https://github.com/dreamw0rk/okolitsa-shell/releases/download/v6.2.0/SHA256SUMS)
 
 Выберите архив по выводу `uname -m`. Скачайте его и файл `SHA256SUMS` в одну папку. В сеансе Niri выполните без `sudo`
 
 ```sh
-archive="okolitsa-shell-6.0.1-linux-$(uname -m).tar.gz"
+archive="okolitsa-shell-6.2.0-linux-$(uname -m).tar.gz"
 grep -F "  $archive" SHA256SUMS | sha256sum -c - &&
   tar -xzf "$archive" &&
   cd "${archive%.tar.gz}" &&

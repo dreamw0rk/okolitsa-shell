@@ -1,8 +1,8 @@
 # Okolitsa for ALT Atomic Niri
 
-[Русский](../README.md) · [Screenshots](gallery.md) · [Signed release](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.1.0)
+[Русский](../README.md) · [Screenshots](https://dreamw0rk.github.io/takt/?lang=en&project=okolitsa#gallery) · [Signed release](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.2.0)
 
-Okolitsa is a user extension for the Niti shell. Its panel widget opens a command menu and lets you choose which of 14 desktop components to style. In the preview build, choose **Interface language** in the panel widget or **Settings → Interface language** in the command menu. Highlight Takt and press Enter to launch it, or Right to choose a tool. The native build takes precedence over Flatpak. Choose System default, Русский or English. Unsupported locales fall back to English. The published stable build still uses Russian. [Takt](https://github.com/dreamw0rk/takt) is a separate, optional launcher.
+Okolitsa is a user extension for the Niti shell. Its panel widget opens a command menu and lets you choose which of 14 desktop components to style. Choose **Interface language** in the panel widget or **Settings → Interface language** in the command menu. Highlight Takt and press Enter to launch it, or Right to choose a tool. The native build takes precedence over Flatpak. Choose System default, Русский or English. Unsupported locales fall back to English. [Takt](https://github.com/dreamw0rk/takt) is a separate, optional launcher.
 
 ## Install from the Niti catalog
 

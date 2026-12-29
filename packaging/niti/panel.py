@@ -107,7 +107,7 @@ class Panel(Adw.Application):
         while child := self.box.get_first_child():
             self.box.remove(child)
         installed = RECORD.is_file()
-        version = Gtk.Label(label=tr("NITI   /   ОКОЛИЦА   6.1.0"), xalign=0)
+        version = Gtk.Label(label=tr("NITI   /   ОКОЛИЦА   6.2.0"), xalign=0)
         version.add_css_class("version")
         self.box.append(version)
         title = Gtk.Label(label=tr("Оформление установлено") if installed else tr("Оформление рабочего стола"),

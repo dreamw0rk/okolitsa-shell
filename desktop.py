@@ -30,7 +30,7 @@ WIDGET=EXT/ID
 EXE=HOME/".local/bin"/ID
 LIVE=str(HOME)==pwd.getpwuid(os.getuid()).pw_dir and bool(os.getenv("XDG_RUNTIME_DIR"))
 STAMP=".okolitsa-owned"
-VERSION="5.0.1"
+VERSION="6.2.0"
 TAG="// okolitsa-shell-menu"
 
 

@@ -27,6 +27,6 @@ jobs:
       - name: Получить опубликованный выпуск
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download niti-6.1.0 --dir "$RUNNER_TEMP/release"
+        run: gh release download niti-6.2.0 --dir "$RUNNER_TEMP/release"
       - name: Сверить подписи, состав архивов и архитектуры
         run: python3 packaging/check.py --release "$RUNNER_TEMP/release"

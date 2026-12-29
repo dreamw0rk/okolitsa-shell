@@ -150,7 +150,7 @@ EN = {
     "Значки Околицы": "Okolitsa icons",
     "Командное меню": "Command menu",
     "Сначала установите оформление.": "Install the desktop profile first.",
-    "NITI   /   ОКОЛИЦА   6.1.0": "NITI   /   OKOLITSA   6.1.0",
+    "NITI   /   ОКОЛИЦА   6.2.0": "NITI   /   OKOLITSA   6.2.0",
     "Оформление установлено": "Desktop profile installed",
     "Оформление рабочего стола": "Desktop appearance",
     "Выберите компоненты. Изменения вступят в силу после нажатия «Применить».": "Choose components, then select Apply to save your changes.",

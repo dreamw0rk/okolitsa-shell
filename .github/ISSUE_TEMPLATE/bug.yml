@@ -17,7 +17,7 @@ body:
     attributes:
       label: Окружение
       description: Укажите версию Околицы, ALT, Niti и архитектуру из uname -m.
-      placeholder: Околица 6.1.0, ALT Atomic Niri, Niti 0.1.0, x86_64
+      placeholder: Околица 6.2.0, ALT Atomic Niri, Niti 0.1.0, x86_64
     validations:
       required: true
   - type: textarea

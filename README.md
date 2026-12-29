@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://dreamw0rk.github.io/takt/#okolitsa"><strong>Установить через Niti</strong></a> ·
-  <a href="https://github.com/dreamw0rk/okolitsa-shell/releases/tag/niti-6.1.0">Выпуск 6.1.0</a> ·
+  <a href="https://github.com/dreamw0rk/okolitsa-shell/releases/tag/niti-6.2.0">Выпуск 6.2.0</a> ·
   <a href="docs/gallery.md">Галерея</a> ·
   <a href="docs/guide.md">Руководство</a> ·
   <a href="#лицензия">Лицензия</a> ·
@@ -17,6 +17,8 @@
   <a href="docs/menu.png"><img src="docs/menu.png" width="49%" alt="Светлое командное меню Околицы"></a>
   <a href="docs/gallery/themes.png"><img src="docs/gallery/themes.png" width="49%" alt="Тёмное меню выбора темы с образцами цветов"></a>
 </p>
+
+**Язык и запуск Такта** · Выберите язык в виджете или через «Настройки → Язык интерфейса» в командном меню. Для запуска «Такта» нажмите Enter, для [перехода к его инструментам](docs/guide.md#язык-и-интеграция-с-тактом) — стрелку вправо.
 
 ## Установка через Niti
 
@@ -42,7 +44,7 @@
 > [!NOTE]
 > Виджет работает в процессе панели. Он запрашивает чтение и запись файлов, доступ к сеансовой шине D-Bus и запуск команд. Установка выполняется под вашей учётной записью без `sudo`.
 
-[Подписанные файлы на ALT Linux Space](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.1.0) · [Проверка подписей](packaging/niti/README.md) · [Ручная установка 6.0.1](docs/manual.md)
+[Подписанные файлы на ALT Linux Space](https://altlinux.space/mindw0rk/okolitsa-shell/releases/tag/v6.2.0) · [Проверка подписей](packaging/niti/README.md) · [Ручная установка 6.2.0](docs/manual.md)
 
 ## Что попробовать
 
