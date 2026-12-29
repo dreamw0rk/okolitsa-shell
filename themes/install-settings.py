@@ -38,6 +38,10 @@ def main():
         destination = target / name
         if destination.is_symlink() or (destination.exists() and not destination.read_text().startswith(mark)):
             sys.exit(f"Custom launcher already exists: {destination}")
+        if sys.argv[1] == "--stock":
+            # Removing our launchers must also work after a system upgrade or removal.
+            files[destination] = None
+            continue
         contents = (directory / name).read_text()
         if "Exec=niri-settings" not in contents:
             sys.exit(f"Unknown launcher: {name}")

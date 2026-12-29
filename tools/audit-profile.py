@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline diagnostics for menu, grid and settings rollback, using a disposable HOME. No session required."""
 import ctypes
+import json
 import os
 from pathlib import Path
 import runpy
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PANEL = b'{"zones":{"left":["niti-workspaces"]}}\n'
 EDIT = b'{"zones":{"left":["niti-workspaces","niti-tasks"]}}\n'
 BINDS = b"binds {\n}\n"
+EDIT_BINDS = b"// user edit\nbinds {\n}\n"
 CUSTOM = b"[Service]\n# existing user drop-in\n"
 
 
@@ -38,12 +40,35 @@ def probe(mode):
             d.EXE.parent.mkdir(parents=True)
             units = home / ".config/systemd/user"
             drop = units / "niti.service.d/90-okolitsa-grid.conf"
+            grid_drop = units / "niti-appgrid.service.d/90-okolitsa-grid.conf"
             for lib in ("launcher", "applications"):
                 write(d.ROOT / f"niti/libniti-{lib}-1.0.so.0", b"stub")
             if mode == "conflict":
                 write(drop, CUSTOM)
             reg = Mock()
             reg.is_enabled.return_value = False
+            reg.current_version.return_value = d.VERSION
+            reg.remove.side_effect = lambda _id: (d.WIDGET / d.STAMP).unlink()
+            restarts = []
+
+            def command(argv, **kwargs):
+                if argv[:2] == ["niri", "validate"]:
+                    return
+                if mode != "restart" or argv[:2] != ["systemctl", "--user"]:
+                    raise AssertionError(f"Unexpected external command {argv}")
+                if argv[2] == "restart":
+                    restarts.append((d.raw(drop), d.raw(grid_drop), d.raw(d.PANEL)))
+                    if len(restarts) == 1:
+                        raise OSError("injected restart failure")
+
+            def profile_write(path, body):
+                if path == shell["META"] and body and b"grid_hash" in body:
+                    if mode == "late-edit":
+                        write(d.PANEL, EDIT)
+                        write(grid_drop, CUSTOM)
+                    if mode in ("late-edit", "state"):
+                        raise OSError("injected state failure")
+                write(path, body)
 
             def enable(_widget, value):
                 reg.is_enabled.return_value = value
@@ -53,36 +78,63 @@ def probe(mode):
                 reg.set_enabled(d.ID, True)
                 if mode == "concurrent":
                     write(d.PANEL, EDIT)
+                elif mode == "binds":
+                    write(d.BINDS, EDIT_BINDS)
+                elif mode == "grid-race":
+                    write(grid_drop, CUSTOM)
 
             reg.set_enabled.side_effect = enable
-            with patch.dict(configure.__globals__, validate=Mock()), \
+            run.side_effect = command
+            success = mode in ("control", "custom-off")
+            with patch.dict(configure.__globals__, validate=Mock(), write=profile_write), \
+                 patch.object(d, "LIVE", mode == "restart"), \
                  patch.object(d, "registry", return_value=reg), \
                  patch.object(d, "register_widget", register):
                 try:
                     configure(["commands", "apps"])
-                except ValueError as exc:
-                    if mode == "control":
+                except (ValueError, OSError) as exc:
+                    if success:
+                        raise
+                    if mode in ("state", "late-edit", "restart") and not str(exc).startswith("injected"):
                         raise
                     print(mode, str(exc).replace(tmp, "~"))
                 else:
-                    if mode != "control":
+                    if not success:
                         raise RuntimeError("Expected the attempted change to fail")
+                    if (not reg.is_enabled(d.ID) or not d.EXE.is_symlink() or
+                            d.ID not in json.loads(d.PANEL.read_bytes())["zones"]["left"] or
+                            b"Mod+Alt+Space" not in d.BINDS.read_bytes() or
+                            d.raw(drop) != d.GRID_ENV or d.raw(grid_drop) != d.GRID_ENV):
+                        raise AssertionError("Incomplete installation")
+                    if mode == "custom-off":
+                        write(grid_drop, CUSTOM)
+                if mode == "conflict" and (reg.set_enabled.called or run.called):
+                    raise AssertionError("Conflict was not detected before activation")
+                if mode == "restart" and (len(restarts) != 2 or
+                        restarts[0][:2] != (d.GRID_ENV, d.GRID_ENV) or
+                        restarts[1] != (None, None, PANEL)):
+                    raise AssertionError("Services did not restart on the restored profile")
+                if not success and (shell["META"].exists() or shell["SCSS"].exists()
+                                    or shell["GRID"].exists() or (d.WIDGET / d.STAMP).exists()):
+                    raise AssertionError("Failed operation left a partial profile")
                 off_ok = True
                 try:
                     configure([])  # same operation as 'off' after the attempted change
+                    configure([])  # repeated off must be safe
                 except ValueError as exc:
                     off_ok = False
                     print(mode, "off:", str(exc).replace(tmp, "~"))
 
-            if any(c.args[0][:2] != ["niri", "validate"] for c in run.call_args_list):
-                raise RuntimeError("Unexpected external command")
             after = {
                 "off": off_ok,
-                "panel.json": d.PANEL.read_bytes() == (EDIT if mode == "concurrent" else PANEL),
-                "binds.kdl": d.BINDS.read_bytes() == BINDS,
+                "panel.json": d.PANEL.read_bytes() == (EDIT if mode in ("concurrent", "late-edit") else PANEL),
+                "binds.kdl": d.BINDS.read_bytes() == (EDIT_BINDS if mode == "binds" else BINDS),
                 "menu symlink": not d.EXE.is_symlink(),
                 "menu enabled": not reg.is_enabled(d.ID),
                 "drop-in": d.raw(drop) == (CUSTOM if mode == "conflict" else None),
+                "grid drop-in": d.raw(grid_drop) == (CUSTOM if mode in ("grid-race", "custom-off", "late-edit") else None),
+                "appgrid.json": not shell["GRID"].exists(),
+                "state.json": json.loads(shell["META"].read_bytes()) == {},
                 "main.scss": shell["MAIN"].read_bytes() == b"/* base */\n",
             }
             return [name for name, ok in after.items() if not ok]
@@ -109,6 +161,7 @@ def probe_stock():
                 raise RuntimeError("Expected an isolated profile")
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b"stub")
+            binary.chmod(0o700)
             source = home / "source"
             source.mkdir()
             launchers = []
@@ -117,18 +170,27 @@ def probe_stock():
                     raise RuntimeError("Unexpected launcher path")
                 (source / name).write_text("Exec=niri-settings\n")
                 dest.mkdir(parents=True, exist_ok=True)
-                (dest / name).write_text(settings["mark"] + "Exec=stub\n")
+                (dest / name).write_text(settings["mark"] + f'[Desktop Entry]\nExec="{binary}"\n')
                 launchers.append((source, dest, name))
-            with patch.dict(settings["main"].__globals__, launchers=launchers):
-                settings["main"]()
             launch = Mock()
             windows = [{"app_id": "org.plafon.NitiSettings", "id": 1}]
             with patch.dict(menu["settings_route"].__globals__, launch=launch,
-                            live_windows=lambda: windows, command=Mock()):
+                            live_windows=lambda: windows, command=Mock()), \
+                 patch.dict(settings["main"].__globals__, launchers=launchers):
+                menu["settings_route"](None)
+                launch.assert_called_once_with(binary)
+                if "--styles-only" in panel["plan"]("install"):
+                    raise AssertionError("Active gallery was not detected")
+                settings["main"]()
+                for _, _, name in launchers:
+                    (source / name).unlink()
+                settings["main"]()
+                launch.reset_mock()
                 menu["settings_route"](None)
             after = {
                 "launchers": all(not (dest / name).exists() for _, dest, name in launchers),
-                "menu route": launch.call_args.args[0] != binary,
+                "retained binary": binary.read_bytes() == b"stub",
+                "menu route": launch.call_args.args == ("niri-settings",),
                 "install plan": "--styles-only" in panel["plan"]("install"),
             }
             return [name for name, ok in after.items() if not ok]
@@ -136,7 +198,8 @@ def probe_stock():
 
 if __name__ == "__main__":
     failed = False
-    for case in ("control", "conflict", "concurrent", "stock"):
+    for case in ("control", "conflict", "concurrent", "binds", "grid-race",
+                 "custom-off", "state", "late-edit", "restart", "stock"):
         differences = probe_stock() if case == "stock" else probe(case)
         print(case, "FAIL — " + ", ".join(differences) if differences else "OK")
         failed |= bool(differences)

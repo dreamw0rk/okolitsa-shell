@@ -123,6 +123,10 @@ def run():
             sys.exit(tr("Проверьте исходную резервную копию настроек"))
     elif record:
         sys.exit(tr("Уже установлено. Для включения выполните ~/.local/bin/okolitsa-shell on"))
+    elif not args.styles_only and SETTINGS.is_file():
+        # --stock leaves the gallery binary in place for later reuse.
+        from desktop_commands import gallery_settings
+        args.styles_only = gallery_settings() is None
     names = list(PAYLOADS)
     if args.styles_only:
         names.remove("niri-settings")

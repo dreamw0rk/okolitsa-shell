@@ -26,7 +26,7 @@ import okolitsa_i18n as locale_ui
 from okolitsa_i18n import tr
 
 from desktop_commands import (CATALOG, THEME, THEME_KEY, SETTINGS, Row, read_json,
-                              page_id, shared_rows, focus_row)
+                              gallery_settings, page_id, shared_rows, focus_row)
 import focus_timer
 
 STYLE = HOME/".config/niti-vala/styles/main.scss"
@@ -56,7 +56,7 @@ def launch(*argv):
 
 
 def settings_route(key):
-    launch(HOME/".local/share/okolitsa-themes/bin/niri-settings" if (HOME/".local/share/okolitsa-themes/bin/niri-settings").exists() else "niri-settings")
+    launch(gallery_settings() or "niri-settings")
     if key:
         command("nitisetctl","ui","open",page_id(key))
     # GTK reuses an existing window. Presenting it via DBus may leave it on a

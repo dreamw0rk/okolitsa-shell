@@ -38,6 +38,9 @@ with tempfile.TemporaryDirectory() as temp:
     settings.parent.mkdir(parents=True)
     backup = home/".local/state/okolitsa-shell/settings-before"
     shutil.copy2(backup if backup.exists() else home/".local/share/okolitsa-themes/bin/niri-settings", settings)
+    entry = user/".local/share/applications/org.plafon.NitiSettings.desktop"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(f'# Managed by okolitsa-themes\n[Desktop Entry]\nExec="{settings}"\n')
     binary = hash_file(settings)
     env = dict(os.environ, HOME=str(user), XDG_CONFIG_HOME=str(user/".config"),
                XDG_DATA_HOME=str(user/".local/share"), XDG_STATE_HOME=str(user/".local/state"))
@@ -130,3 +133,13 @@ with tempfile.TemporaryDirectory() as temp:
     assert gtk.read_text() == baseline
     assert json.loads(grid.read_text()) == custom and not helper.exists()
     print("OK uninstall, previous settings and style restored byte for byte")
+    # Keep an executable gallery binary, just as install-settings.py --stock does.
+    entry.unlink()
+    run(sys.executable, here/"manage.py", "install")
+    assert "niri-settings" not in json.loads(meta.read_text())["files"]
+    assert hash_file(settings) == binary
+    run(sys.executable, here/"manage.py", "upgrade")
+    run(sys.executable, here/"manage.py", "uninstall")
+    assert hash_file(settings) == binary and not entry.exists()
+    assert hash_file(main) == previous and (cfg/"panel.json").read_bytes() == initial_panel
+    print("OK stock settings preserved across reinstall, upgrade and removal")

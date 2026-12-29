@@ -31,6 +31,28 @@ SETTINGS = [
  ("sharing","Общий доступ","connections","общие папки"),("diag","Диагностика","monitor","состояние"),
  ("about","О системе","info","версия ядро alt")]
 NIRI_PAGES = {"net","appearance","wallpapers","nightlight","powermenu","default-apps","users","layouts","settings"}
+
+
+def gallery_settings():
+    """Only a managed desktop entry opts into the local Settings build."""
+    binary = HOME / ".local/share/okolitsa-themes/bin/niri-settings"
+    entry = HOME / ".local/share/applications/org.plafon.NitiSettings.desktop"
+    if (entry.is_symlink() or not entry.is_file() or binary.is_symlink()
+            or not binary.is_file() or not os.access(binary, os.X_OK)):
+        return None
+    try:
+        with entry.open(encoding="utf-8") as stream:
+            if stream.readline() != "# Managed by okolitsa-themes\n":
+                return None
+            for line in stream:
+                if line.startswith("Exec="):
+                    target = f'Exec="{binary}"'
+                    return binary if line.rstrip() == target or line.startswith(target + " ") else None
+    except (OSError, UnicodeError):
+        return None
+    return None
+
+
 def page_id(key):
     if key in ("about","displays"):
         return key

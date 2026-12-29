@@ -17,10 +17,10 @@ if not ROOT.is_dir():
 sys.path.insert(0, str(ROOT))
 import okolitsa_i18n as locale_ui
 from okolitsa_i18n import tr
+from desktop_commands import gallery_settings
 HOME = Path.home()
 RECORD = HOME / ".local/state/okolitsa-shell/install.json"
 HELPER = HOME / ".local/bin/okolitsa-shell"
-GALLERY = HOME / ".local/share/okolitsa-themes/bin/niri-settings"
 PARTS = {
     "panel": "Панель", "shade": "Шторка", "apps": "Меню приложений",
     "calendar": "Календарь", "notifications": "Уведомления", "power": "Питание",
@@ -38,7 +38,7 @@ def plan(action, selected=()):
     if action not in ("install", "upgrade", "uninstall"):
         raise ValueError(action)
     args = [sys.executable, "-B", str(ROOT / "manage.py"), action]
-    if action == "install" and not GALLERY.is_file():
+    if action == "install" and gallery_settings() is None:
         args.append("--styles-only")
     return args
 
@@ -118,7 +118,7 @@ class Panel(Adw.Application):
             text = tr("Выберите компоненты. Изменения вступят в силу после нажатия «Применить».")
         else:
             text = (tr("Командное меню уже доступно. Оформление добавит стили, значки, избранное и сочетание Super + Alt + Пробел в ваш профиль. "))
-            text += (tr("Будет обновлено пользовательское окно настроек.") if GALLERY.is_file()
+            text += (tr("Будет обновлено пользовательское окно настроек.") if gallery_settings()
                      else tr("Штатное окно настроек сохранится."))
         detail = Gtk.Label(label=text, xalign=0, wrap=True)
         detail.set_max_width_chars(48)

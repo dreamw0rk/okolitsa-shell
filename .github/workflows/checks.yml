@@ -17,6 +17,8 @@ jobs:
         run: python3 packaging/check.py
       - name: Каталог рабочего стола и таймер фокуса
         run: python3 -B test-commands.py
+      - name: Откат профиля и возврат штатных настроек
+        run: python3 -I -B tools/audit-profile.py
   signed-release:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

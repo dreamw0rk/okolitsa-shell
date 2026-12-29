@@ -208,6 +208,7 @@ EN = {
     "В binds.kdl нет блока binds": "No binds block in binds.kdl",
     "Сначала запустите сеанс Niri и настройте панель Niti": "Start Niri and configure the panel first",
     "Параметры панели изменены параллельно": "Panel settings changed during this operation",
+    "Сохранена параллельная правка в {path}": "Preserved a concurrent edit in {path}",
     "Изменены маркеры модуля в main.scss": "Module markers in main.scss have changed",
     "Внутри блока модуля есть дополнительные правила": "The module block contains additional rules",
     "Сначала запустите панель Niti": "Start the Niti panel first",

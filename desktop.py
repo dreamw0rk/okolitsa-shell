@@ -8,6 +8,7 @@ import pwd
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -177,7 +178,67 @@ def restart_panel():
         subprocess.run(["systemctl","--user","restart","niti.service"],check=True,timeout=12)
 
 
-def apply_commands(enabled,state,write):
+GRID_UNITS = ("niti.service", "niti-appgrid.service")
+GRID_ENV = b"[Service]\nEnvironment=LD_LIBRARY_PATH=%h/.local/share/okolitsa-shell/niti\n"
+
+
+class ProfileChange:
+    """One invocation of set/on/off, including the final state file and service restart."""
+    def __init__(self, write, undo):
+        self.write = write
+        self.undo = undo
+        self.panel = self.grid = self.restarting = False
+        # Run last on failure, after restoring the files used by both services.
+        undo.callback(self._recover_services)
+
+    def replace(self, path, before, after):
+        if raw(path) != before:
+            raise ValueError(tr("Настройки изменились во время проверки. Повторите попытку."))
+        if before != after:
+            self.write(path, after)
+            self.undo.callback(self._restore, path, before, after)
+
+    def _restore(self, path, before, after):
+        if not path.is_symlink() and raw(path) == after:
+            self.write(path, before)
+        else:
+            print(tr("Сохранена параллельная правка в {path}").format(path=path), file=sys.stderr)
+
+    def _restart(self):
+        if self.grid and LIVE:
+            for args in (["daemon-reload"], ["restart", *GRID_UNITS]):
+                subprocess.run(["systemctl", "--user", *args], timeout=18, check=True)
+        elif self.panel:
+            restart_panel()
+
+    def _recover_services(self):
+        if self.restarting:
+            self._restart()
+
+    def commit(self):
+        self.restarting = True
+        self._restart()
+        self.undo.pop_all()
+
+
+def restore_link(existed):
+    if existed:
+        if not EXE.is_symlink() and not EXE.exists():
+            EXE.symlink_to(ROOT/"menu.py")
+    elif EXE.is_symlink() and EXE.readlink() == ROOT/"menu.py":
+        EXE.unlink()
+
+
+def restore_widget(registered, was_on, existed):
+    if WIDGET.is_symlink() or not (WIDGET/STAMP).is_file():
+        return
+    if registered.is_consented(ID) and registered.is_enabled(ID) != was_on:
+        registered.set_enabled(ID, was_on)
+    if not existed and not was_on and registered.current_version(ID) == VERSION:
+        registered.remove(ID)
+
+
+def apply_commands(enabled,state,change):
     if EXE.is_symlink() and EXE.readlink()!=ROOT/"menu.py" or EXE.exists() and not EXE.is_symlink():
         raise ValueError(tr("Сохранена прежняя команда {EXE}").format(EXE=EXE))
     links=EXE.is_symlink()
@@ -189,100 +250,94 @@ def apply_commands(enabled,state,write):
     new_panel=updated_panel(old_panel,enabled,state)
     for name,body in [("binds.kdl",old_bind),("panel.json",old_panel)]:
         dst=STATE/("before-menu-"+name)
-        if not dst.exists():write(dst,body)
+        if not dst.exists():change.write(dst,body)
     if old_bind!=new_bind:
         with tempfile.TemporaryDirectory(dir=STATE) as temp:
             check=Path(temp)/"niri"
             shutil.copytree(NIRI,check,symlinks=True)
-            write(check/"binds.kdl",new_bind)
+            change.write(check/"binds.kdl",new_bind)
             subprocess.run(["niri","validate","-c",check/"config.kdl"],check=True,
                            stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=8)
     registered=registry()
     was_on=registered.is_enabled(ID)
-    try:
-        if enabled:
-            register_widget()
-            if not links:EXE.symlink_to(ROOT/"menu.py")
-        else:
-            if (WIDGET/STAMP).is_file() and was_on:
-                registered.set_enabled(ID,False)
-        if raw(BINDS)!=old_bind or raw(PANEL)!=old_panel:
-            raise ValueError(tr("Параметры панели изменены параллельно"))
-        write(BINDS,new_bind)
-        write(PANEL,new_panel)
-        if not enabled and links:
-            if LIVE:
-                subprocess.run([EXE,"close"],timeout=4,check=False)
-            EXE.unlink()
-        if was_on!=enabled or old_panel!=new_panel:
-            restart_panel()
-    except Exception:
-        if (WIDGET/STAMP).is_file() and registered.is_consented(ID):
-            registered.set_enabled(ID,was_on)
-        if not links and EXE.is_symlink():EXE.unlink()
-        if links and not EXE.exists():EXE.symlink_to(ROOT/"menu.py")
-        write(BINDS,old_bind)
-        write(PANEL,old_panel)
-        if was_on!=enabled:restart_panel()
-        raise
-
-
-def apply_grid(enabled,state,write):
-    units=["niti.service","niti-appgrid.service"]
-    files=[HOME/".config/systemd/user"/(u+".d")/"90-okolitsa-grid.conf" for u in units]
-    libs=["libniti-launcher-1.0.so.0","libniti-applications-1.0.so.0"]
-    content=b"[Service]\nEnvironment=LD_LIBRARY_PATH=%h/.local/share/okolitsa-shell/niti\n"
-    expected=content if enabled else None
-    old={f:raw(f) for f in files}
-    for f,body in old.items():
-        if body not in (None,content):
-            raise ValueError(tr("Другие настройки загрузки в {f}").format(f=f))
-    digest=[hashfile(ROOT/"niti"/f) for f in libs] if enabled else None
-    if all(v==expected for v in old.values()) and state.get("grid_hash")==digest:
-        return
-    def reload_grid():
+    change.undo.callback(restore_widget, registered, was_on, WIDGET.exists())
+    if enabled:
+        register_widget()
+        if not links:
+            EXE.symlink_to(ROOT/"menu.py")
+            change.undo.callback(restore_link, False)
+    elif (WIDGET/STAMP).is_file() and was_on:
+        registered.set_enabled(ID,False)
+    if raw(BINDS)!=old_bind or raw(PANEL)!=old_panel:
+        raise ValueError(tr("Параметры панели изменены параллельно"))
+    change.replace(BINDS, old_bind, new_bind)
+    change.replace(PANEL, old_panel, new_panel)
+    if not enabled and links:
         if LIVE:
-            for args in (["daemon-reload"],["restart",*units]):
-                subprocess.run(["systemctl","--user",*args],timeout=18,check=True)
-    try:
-        for f in files:write(f,expected)
-        reload_grid()
-    except Exception:
-        for f,v in old.items():write(f,v)
-        reload_grid()
-        raise
-    if enabled:state["grid_hash"]=digest
-    else:state.pop("grid_hash",None)
+            subprocess.run([EXE,"close"],timeout=4,check=False)
+        if not EXE.is_symlink() or EXE.readlink()!=ROOT/"menu.py":
+            raise ValueError(tr("Сохранена прежняя команда {EXE}").format(EXE=EXE))
+        EXE.unlink()
+        change.undo.callback(restore_link, True)
+    change.panel = was_on!=enabled or old_panel!=new_panel
 
 
-def configure(previous,parts,state,write):
-    now="icons" in parts
-    before="icons" in previous
-    refreshed=False
-    try:
-        if now:
-            if not before and LIVE:
-                state["icon_before"]=gsettings().get_string("icon-theme")
-            refreshed=install_icons()
-            update_icons(force=not before)
-            if refreshed and before:restart_grid()
-        elif before:
-            restore_theme(state.get("icon_before","Runy-Light"))
-        if "commands" in previous and "commands" in parts and registry().current_version(ID)!=VERSION:
-            register_widget()
-            restart_panel()
-        elif ("commands" in previous)!=("commands" in parts):
-            apply_commands("commands" in parts,state,write)
-        elif now!=before or refreshed:
-            restart_panel()
-        apply_grid("apps" in parts,state,write)
-    except Exception:
-        if now and not before:
-            restore_theme(state.get("icon_before","Runy-Light"))
-        if before and not now:
-            update_icons(force=True)
-        raise
-    if not now:state.pop("icon_before",None)
+def plan_grid(enabled):
+    # Resolve conflicts before installing a widget or modifying the user's profile.
+    files = {}
+    for unit in GRID_UNITS:
+        path = HOME/".config/systemd/user"/(unit+".d")/"90-okolitsa-grid.conf"
+        if not enabled and path.is_symlink():
+            continue
+        body = raw(path)
+        if body not in (None, GRID_ENV):
+            if enabled:
+                raise ValueError(tr("Другие настройки загрузки в {f}").format(f=path))
+            continue  # Never remove someone else's drop-in on off/uninstall.
+        if enabled or body is not None:
+            files[path] = body
+    libs = ("libniti-launcher-1.0.so.0", "libniti-applications-1.0.so.0")
+    digest = [hashfile(ROOT/"niti"/f) for f in libs] if enabled else None
+    return files, digest
+
+
+def apply_grid(plan, state, change):
+    files, digest = plan
+    expected = GRID_ENV if digest is not None else None
+    change.grid = state.get("grid_hash") != digest
+    for path, before in files.items():
+        change.replace(path, before, expected)
+        change.grid |= before != expected
+    if digest is None:
+        state.pop("grid_hash", None)
+    else:
+        state["grid_hash"] = digest
+
+
+def configure(previous, parts, state, change):
+    now = "icons" in parts
+    before = "icons" in previous
+    refreshed = False
+    if now:
+        if not before and LIVE:
+            state["icon_before"] = gsettings().get_string("icon-theme")
+            change.undo.callback(restore_theme, state["icon_before"])
+        refreshed = install_icons()
+        update_icons(force=not before)
+        if refreshed and before:
+            restart_grid()
+    elif before:
+        change.undo.callback(update_icons, force=True)
+        restore_theme(state.get("icon_before","Runy-Light"))
+    if "commands" in previous and "commands" in parts and registry().current_version(ID)!=VERSION:
+        register_widget()
+        change.panel = True
+    elif ("commands" in previous)!=("commands" in parts):
+        apply_commands("commands" in parts, state, change)
+    elif now!=before or refreshed:
+        change.panel = True
+    if not now:
+        state.pop("icon_before",None)
 
 
 def uninstall():

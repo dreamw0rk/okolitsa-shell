@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Manage the local Niti style module and the one AppGrid default it adds."""
 import argparse
+from contextlib import ExitStack
 import fcntl
 import json
 import os
@@ -108,7 +109,7 @@ def parse_css(css):
         raise ValueError("GTK CSS " + ", ".join(errors[:4]))
 
 
-def gtk_sync():
+def gtk_sync(change=None):
     if GTK.is_symlink() or EXTRA.is_symlink():
         return
     raw = data(GTK)
@@ -130,7 +131,10 @@ def gtk_sync():
                 body = saved
     after = (GTKIMPORT if EXTRA.is_file() else b"") + body
     if before != after and raw == data(GTK):
-        write(GTK, after if after else None)
+        if change is None:
+            write(GTK, after or None)
+        else:
+            change.replace(GTK, raw, after or None)
 
 
 def surface(parts):
@@ -174,6 +178,10 @@ def configure(parts):
         if config.get("show_labels") is True:
             del config["show_labels"]
             grid = None if previous == "missing" and not config else encode(config)
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(ROOT))
+    import desktop
+    grid_plan = desktop.plan_grid("apps" in parts)
     for path in (MAIN, GRID):
         backup = STATE / ("original-" + path.name)
         if not META.exists() and saved[path] is not None and not backup.exists():
@@ -184,34 +192,29 @@ def configure(parts):
         raise ValueError(f"Уже существует {EXTRA}")
     if extra:
         extra = b"/* OK: managed by okolitsa-shell */\n" + extra
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(ROOT))
-    import desktop
     if any(saved[path] != data(path) for path in saved):
         raise ValueError(tr("Настройки изменились во время проверки. Повторите попытку."))
-    try:
+    with ExitStack() as undo:
+        change = desktop.ProfileChange(write, undo)
         if parts:
-            write(SCSS, module)
-        write(MAIN, new.encode())
+            change.replace(SCSS, saved[SCSS], module)
+        change.replace(MAIN, saved[MAIN], new.encode())
         if not parts:
-            write(SCSS, None)
+            change.replace(SCSS, saved[SCSS], None)
         if grid is None and saved[GRID] is not None:
             # AppGrid does not reload on a delete event. Publish defaults first.
-            write(GRID, b"{}\n")
+            change.replace(GRID, saved[GRID], b"{}\n")
             time.sleep(.45)
             if data(GRID) == b"{}\n":
-                write(GRID, None)
+                change.replace(GRID, b"{}\n", None)
         else:
-            write(GRID, grid)
-        write(EXTRA, extra)
-        gtk_sync()
-        desktop.configure(selected(old), parts, state, write)
-        write(META, encode(state))
-    except Exception:
-        for path in (SCSS, MAIN, GRID, META, EXTRA):
-            write(path, saved[path])
-        gtk_sync()
-        raise
+            change.replace(GRID, saved[GRID], grid)
+        change.replace(EXTRA, saved[EXTRA], extra)
+        gtk_sync(change)
+        desktop.configure(selected(old), parts, state, change)
+        desktop.apply_grid(grid_plan, state, change)
+        change.replace(META, saved[META], encode(state))
+        change.commit()
 
 
 def main():
